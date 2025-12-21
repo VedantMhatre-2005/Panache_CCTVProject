@@ -11,19 +11,19 @@ srtAddress: :8890
 paths:
   camera1:
     runOnInit: >
-      C:/Users/vedan/Downloads/Panache_CCTVProject/Vehicle-Analytics-RTSP-main/Vehicle-Analytics-RTSP-main/test_server/ffmpeg.exe
+      C:/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe
       -re
       -stream_loop -1
-      -i C:/Users/vedan/Downloads/Panache_CCTVProject/Vehicle-Analytics-RTSP-main/Vehicle-Analytics-RTSP-main/test_server/test1_optimized_360p_blur1_crf30_fps10.mp4
+      -i "C:/Users/Yash Mahajan/Desktop/GitHub/Panache_CCTVProject/test_server/test1.mp4"
       -c copy
       -f rtsp
       rtsp://localhost:8554/camera1
   camera2:
     runOnInit: >
-      C:/Users/vedan/Downloads/Panache_CCTVProject/Vehicle-Analytics-RTSP-main/Vehicle-Analytics-RTSP-main/test_server/ffmpeg.exe
+      C:/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe
       -re
       -stream_loop -1
-      -i C:/Users/vedan/Downloads/Panache_CCTVProject/Vehicle-Analytics-RTSP-main/Vehicle-Analytics-RTSP-main/test_server/test2_optimized_360p_blur1_crf30_fps10.mp4
+      -i "C:/Users/Yash Mahajan/Desktop/GitHub/Panache_CCTVProject/test_server/test2.mp4"
       -c copy
       -f rtsp
       rtsp://localhost:8554/camera2

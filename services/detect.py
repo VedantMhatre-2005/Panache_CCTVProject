@@ -55,7 +55,7 @@ class VideoCamera:
         else:
             self.is_connected = True
 
-        self.model = YOLO('yolov8n.pt')
+        self.model = YOLO('yolo11n.pt')
         self.zones_file = f'data/zones_{cam_id}.json'
         self.stats_file = f'data/stats_{cam_id}.json'
         os.makedirs('data', exist_ok=True)
@@ -76,7 +76,7 @@ class VideoCamera:
             print(f"Attempting to start FFmpeg subprocess for camera {self.cam_id} at {self.rtsp_url}")
             try:
                 command = [
-                    r"C:/Users/vedan/Downloads/Panache_CCTVProject/ffmpeg-8.0.1-essentials_build/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe",
+                    r"C:/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe",
                     '-rtsp_transport', 'tcp',
                     '-i', self.rtsp_url,
                     '-vf', 'fps=10,scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2',

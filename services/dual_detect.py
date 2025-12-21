@@ -202,7 +202,7 @@ class OptimizedDualVideoCamera:
         if self.use_subprocess_ffmpeg:
             try:
                 command = [
-                    r"C:/Users/vedan/Downloads/Panache_CCTVProject/ffmpeg-8.0.1-essentials_build/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe",
+                    r"C:/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe",
                     '-rtsp_transport', 'tcp',
                     '-i', self.rtsp_url_1,
                     '-fflags', 'nobuffer',
@@ -235,7 +235,7 @@ class OptimizedDualVideoCamera:
         if self.use_subprocess_ffmpeg:
             try:
                 command = [
-                    r"C:/Users/vedan/Downloads/Panache_CCTVProject/ffmpeg-8.0.1-essentials_build/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe",
+                    r"C:/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe",
                     '-rtsp_transport', 'tcp',
                     '-i', self.rtsp_url_2,
                     '-fflags', 'nobuffer',
@@ -715,9 +715,9 @@ class OptimizedDualVideoCamera:
         Returns path to .pt or .engine model file.
         Automatically downloads model if not cached locally.
         """
-        model_name = 'yolov11n'  # YOLO v11 nano (better accuracy/speed than v8)
-        fallback_model = 'yolov8n'  # Fallback if v11 download fails
-        engine_name = 'yolov11n.engine'
+        model_name = 'yolo11n'  # YOLO 11 nano (better accuracy/speed than v8)
+        fallback_model = 'yolo11n'  # Already using v11 as standard
+        engine_name = 'yolo11n.engine'
         engine_dir = self.tensorrt_dir
         engine_path = Path(engine_dir) / engine_name
         

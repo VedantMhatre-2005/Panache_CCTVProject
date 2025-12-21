@@ -69,7 +69,7 @@ def check_ffmpeg():
     """Check if FFmpeg is accessible"""
     print("\n=== Checking FFmpeg ===")
     
-    ffmpeg_path = r"C:/Users/vedan/Downloads/Panache_CCTVProject/ffmpeg-8.0.1-essentials_build/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe"
+    ffmpeg_path = r"C:/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe"
     
     if os.path.exists(ffmpeg_path):
         print(f"✓ FFmpeg found at: {ffmpeg_path}")
