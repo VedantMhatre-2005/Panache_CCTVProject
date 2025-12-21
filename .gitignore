@@ -1,0 +1,49 @@
+# Virtual Environments - NEVER commit these! 
+.venv/
+venv/
+env/
+ENV/
+.virtualenv/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py. class
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+
+# Large video files (store elsewhere or use LFS)
+*.mp4
+*.avi
+*. mov
+*.mkv
+
+# Executables
+*.exe
+*.dll
+
+# IDE
+.vscode/
+.idea/
+*. swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Model weights (use LFS if needed)
+*.pth
+*.pt
+*.weights
+*.h5
+*.pkl
+
+# Data directories
+data/
+datasets/
+videos/
+outputs/

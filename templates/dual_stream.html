@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dual Camera Stream</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <link rel="stylesheet" href="/static/css/dual_stream.css">
+</head>
+
+<body>
+    <div class="header">
+        <h5>DUAL CAMERA VIEW - {{ cam_id_1 }} & {{ cam_id_2 }}</h5>
+    </div>
+
+    <div class="container">
+        <div class="help-section">
+            <button id="helpBtn" class="help-button">Help?</button>
+        </div>
+
+        <div class="main-content">
+            <div class="controls">
+                <div class="control-group">
+                    <label>Camera 1 Controls:</label>
+                    <button id="start1" title="Start Drawing Cam 1"><i class="fa-solid fa-pencil"></i> Cam1</button>
+                    <button id="edit1" title="Edit Zones Cam 1"><i class="fa-solid fa-pen-to-square"></i> Cam1</button>
+                    <button id="delete1" class="delete-btn" title="Delete Last Zone Cam 1"><i class="fa-solid fa-trash-can"></i> Cam1</button>
+                    <button id="clear1" class="clear-btn" title="Clear All Zones Cam 1"><i class="fa-solid fa-broom"></i> Cam1</button>
+                </div>
+                <div class="control-group">
+                    <label>Camera 2 Controls:</label>
+                    <button id="start2" title="Start Drawing Cam 2"><i class="fa-solid fa-pencil"></i> Cam2</button>
+                    <button id="edit2" title="Edit Zones Cam 2"><i class="fa-solid fa-pen-to-square"></i> Cam2</button>
+                    <button id="delete2" class="delete-btn" title="Delete Last Zone Cam 2"><i class="fa-solid fa-trash-can"></i> Cam2</button>
+                    <button id="clear2" class="clear-btn" title="Clear All Zones Cam 2"><i class="fa-solid fa-broom"></i> Cam2</button>
+                </div>
+                <button onclick="window.location.href='/'" title="Back to Home"><i class="fa-solid fa-house"></i></button>
+            </div>
+
+            <div class="video-container" id="videoContainer">
+                <div id="loadingOverlay" class="loading-overlay">
+                    <div class="spinner"></div>
+                    <div>Loading Streams...</div>
+                </div>
+                <div class="dual-video-wrapper" id="dualWrapper">
+                    <img id="video" src="/dual_video_feed/{{ cam_id_1 }}/{{ cam_id_2 }}" alt="Dual Camera Stream" style="display: none;">
+                    <canvas id="canvas1" class="video-canvas left"></canvas>
+                    <canvas id="canvas2" class="video-canvas right"></canvas>
+                    <div class="camera-label left" id="label1">Camera {{ cam_id_1 }}</div>
+                    <div class="camera-label right" id="label2">Camera {{ cam_id_2 }}</div>
+                </div>
+            </div>
+
+            <div class="stats-container">
+                <div class="stats-panel">
+                    <h3>Camera {{ cam_id_1 }} Stats</h3>
+                    <div id="stats-content1" class="stats-grid">Loading...</div>
+                </div>
+                <div class="stats-panel">
+                    <h3>Camera {{ cam_id_2 }} Stats</h3>
+                    <div id="stats-content2" class="stats-grid">Loading...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="instructionsModal" class="modal">
+        <div class="modal-content">
+            <span class="close-button" id="closeInstructionsModalBtn">&times;</span>
+            <h2>How to Use Dual Camera View</h2>
+            <div class="instructions-content">
+                <section>
+                    <h3>Independent Zone Creation:</h3>
+                    <ul>
+                        <li>Each camera has its own set of controls (Cam1 and Cam2)</li>
+                        <li>Click "Start Drawing" for the camera you want to create zones on</li>
+                        <li>Click points on that camera's video to create polygon vertices</li>
+                        <li>Press Enter to complete the zone</li>
+                        <li>You can work on either camera at any time</li>
+                    </ul>
+                </section>
+                <section>
+                    <h3>Editing Zones:</h3>
+                    <ul>
+                        <li>Click "Edit Zones" for the specific camera</li>
+                        <li>Click and drag vertices to reshape zones</li>
+                        <li>Click on zone labels to rename them</li>
+                        <li>Use Delete/Clear buttons for each camera independently</li>
+                    </ul>
+                </section>
+                <section>
+                    <h3>Performance Tips:</h3>
+                    <ul>
+                        <li>Both cameras process in parallel using multithreading</li>
+                        <li>Optimized for your Intel i7 240H processor</li>
+                        <li>GPU acceleration enabled for faster detection</li>
+                    </ul>
+                </section>
+            </div>
+        </div>
+    </div>
+
+    <div id="renameModal" class="modal">
+        <div class="modal-content">
+            <span class="close-button">&times;</span>
+            <h2>Rename Zone</h2>
+            <input type="text" id="newZoneNameInput" placeholder="Enter new zone name">
+            <button id="saveRenameBtn">Save</button>
+        </div>
+    </div>
+
+    <script>
+        const camId1 = '{{ cam_id_1 }}';
+        const camId2 = '{{ cam_id_2 }}';
+        const video = document.getElementById('video');
+        const canvas1 = document.getElementById('canvas1');
+        const canvas2 = document.getElementById('canvas2');
+        const ctx1 = canvas1.getContext('2d');
+        const ctx2 = canvas2.getContext('2d');
+        const dualWrapper = document.getElementById('dualWrapper');
+        const videoContainer = document.getElementById('videoContainer');
+        const label1 = document.getElementById('label1');
+        const label2 = document.getElementById('label2');
+
+        // Control buttons
+        const controls = {
+            cam1: {
+                start: document.getElementById('start1'),
+                edit: document.getElementById('edit1'),
+                delete: document.getElementById('delete1'),
+                clear: document.getElementById('clear1'),
+            },
+            cam2: {
+                start: document.getElementById('start2'),
+                edit: document.getElementById('edit2'),
+                delete: document.getElementById('delete2'),
+                clear: document.getElementById('clear2'),
+            }
+        };
+
+        const renameModal = document.getElementById('renameModal');
+        const closeRenameModalBtn = document.querySelector('#renameModal .close-button');
+        const newZoneNameInput = document.getElementById('newZoneNameInput');
+        const saveRenameBtn = document.getElementById('saveRenameBtn');
+        const helpBtn = document.getElementById('helpBtn');
+        const instructionsModal = document.getElementById('instructionsModal');
+        const closeInstructionsModalBtn = document.getElementById('closeInstructionsModalBtn');
+        const loadingOverlay = document.getElementById('loadingOverlay');
+
+        // State for each camera
+        let state = {
+            cam1: {
+                drawing: false,
+                editing: false,
+                currentPoints: [],
+                zones: [],
+                isDraggingPoint: false,
+                draggedZoneIndex: null,
+                draggedPointIndex: null,
+                selectedZoneForRenameIndex: null,
+                statsIntervalId: null
+            },
+            cam2: {
+                drawing: false,
+                editing: false,
+                currentPoints: [],
+                zones: [],
+                isDraggingPoint: false,
+                draggedZoneIndex: null,
+                draggedPointIndex: null,
+                selectedZoneForRenameIndex: null,
+                statsIntervalId: null
+            }
+        };
+
+        let currentActiveCam = null;
+
+        function generateUUID() {
+            return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+                var r = Math.random() * 16 | 0, v = c == 'x' ? r : (r & 0x3 | 0x8);
+                return v.toString(16);
+            });
+        }
+
+        let VIDEO_W = null;
+        let VIDEO_H = null;
+        let HALF_W = null;
+        let displayScale = 1; // scale applied to wrapper for fitting
+
+        function resizeCanvases() {
+            if (!video.naturalWidth || !video.naturalHeight) return;
+            VIDEO_W = video.naturalWidth;
+            VIDEO_H = video.naturalHeight;
+            HALF_W = Math.floor(VIDEO_W / 2);
+
+            // Size wrapper to exact image pixels so no cropping occurs
+            dualWrapper.style.width = VIDEO_W + 'px';
+            dualWrapper.style.height = VIDEO_H + 'px';
+
+            // Set canvases to match each half exactly
+            canvas1.width = HALF_W;
+            canvas1.height = VIDEO_H;
+            canvas2.width = HALF_W;
+            canvas2.height = VIDEO_H;
+
+            // Position canvases over each half
+            canvas1.style.left = '0px';
+            canvas2.style.left = HALF_W + 'px';
+
+            // Position labels
+            label1.style.left = '10px';
+            label2.style.left = (HALF_W + 10) + 'px';
+
+            console.log(`Dual feed size: ${VIDEO_W}x${VIDEO_H}; half: ${HALF_W}x${VIDEO_H}`);
+
+            redraw('cam1');
+            redraw('cam2');
+
+            applyScale();
+        }
+
+        function applyScale() {
+            if (!VIDEO_W || !VIDEO_H) return;
+            const maxWidth = videoContainer.clientWidth - 24; // padding buffer
+            const maxHeight = Math.floor(window.innerHeight * 0.65); // keep within viewport
+            displayScale = Math.min(maxWidth / VIDEO_W, maxHeight / VIDEO_H, 1);
+            if (!isFinite(displayScale) || displayScale <= 0) displayScale = 1;
+            dualWrapper.style.transformOrigin = 'top left';
+            dualWrapper.style.transform = `scale(${displayScale})`;
+            // ensure container height fits scaled content
+            videoContainer.style.height = (VIDEO_H * displayScale + 24) + 'px';
+        }
+
+        function initializeStream() {
+            console.log('Initializing dual stream...');
+            loadingOverlay.style.display = 'flex';
+            video.style.display = 'none';
+
+            video.src = `/dual_video_feed/${camId1}/${camId2}?_=${new Date().getTime()}`;
+
+            video.onload = () => {
+                console.log('Video loaded successfully');
+                loadingOverlay.style.display = 'none';
+                video.style.display = 'block';
+                resizeCanvases();
+                loadZones('cam1', camId1);
+                loadZones('cam2', camId2);
+                startStatsUpdates('cam1', camId1);
+                startStatsUpdates('cam2', camId2);
+            };
+
+            video.onerror = (error) => {
+                console.error('Error loading video:', error);
+                loadingOverlay.innerHTML = '<div>Error loading stream. Retrying...</div>';
+                setTimeout(initializeStream, 3000);
+            };
+        }
+
+        function loadZones(cam, camId) {
+            fetch(`/save_zones/${camId}`)
+                .then(response => response.json())
+                .then(data => {
+                    const zones = data.zones || [];
+                    if (zones.length > 0) {
+                        state[cam].zones = zones.map(zone => {
+                            if (!zone.id) {
+                                zone.id = generateUUID();
+                            }
+                            return zone;
+                        });
+                        redraw(cam);
+                    }
+                })
+                .catch(error => console.error(`Error loading zones for ${cam}:`, error));
+        }
+
+        function saveZones(cam, camId) {
+            // Canvases are now 854x480 (matching frame dimensions)
+            // No scaling needed - zones are already in frame coordinates
+            const canvas = cam === 'cam1' ? canvas1 : canvas2;
+            
+            console.log(`Saving zones for ${cam}: canvas size=${canvas.width}x${canvas.height}, zones count=${state[cam].zones.length}`);
+            fetch(`/save_zones/${camId}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ 
+                    zones: state[cam].zones
+                })
+            })
+            .then(response => response.json())
+            .then(data => console.log(`Zones saved for ${cam}:`, data))
+            .catch(error => console.error(`Error saving zones for ${cam}:`, error));
+        }
+
+        function startStatsUpdates(cam, camId) {
+            state[cam].statsIntervalId = setInterval(() => {
+                fetch(`/get_stats/${camId}`)
+                    .then(response => response.json())
+                    .then(data => updateStatsDisplay(cam, data))
+                    .catch(error => console.error(`Error fetching stats for ${cam}:`, error));
+            }, 2000);
+        }
+
+        function updateStatsDisplay(cam, stats) {
+            const statsContentId = cam === 'cam1' ? 'stats-content1' : 'stats-content2';
+            const statsContent = document.getElementById(statsContentId);
+            
+            if (!stats) {
+                statsContent.innerHTML = '<div class="stat-item">No data available</div>';
+                return;
+            }
+
+            let html = `<div class="stat-item"><strong>Total Vehicles:</strong> ${stats.total_vehicles || 0}</div>`;
+            
+            if (stats.vehicle_type_counts && Object.keys(stats.vehicle_type_counts).length > 0) {
+                html += '<div class="stat-item"><strong>By Type:</strong></div>';
+                for (const [type, count] of Object.entries(stats.vehicle_type_counts)) {
+                    html += `<div class="stat-item">- ${type}: ${count}</div>`;
+                }
+            }
+
+            if (stats.zone_vehicle_counts && stats.zone_vehicle_counts.length > 0) {
+                stats.zone_vehicle_counts.forEach((zoneCounts, index) => {
+                    if (Object.keys(zoneCounts).length > 0) {
+                        html += `<div class="stat-item"><strong>Zone ${index + 1}:</strong></div>`;
+                        for (const [type, count] of Object.entries(zoneCounts)) {
+                            html += `<div class="stat-item">- ${type}: ${count}</div>`;
+                        }
+                    }
+                });
+            }
+
+            statsContent.innerHTML = html;
+        }
+
+        function redraw(cam) {
+            const canvas = cam === 'cam1' ? canvas1 : canvas2;
+            const ctx = cam === 'cam1' ? ctx1 : ctx2;
+            const camState = state[cam];
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Draw existing zones
+            camState.zones.forEach((zone, zoneIndex) => {
+                if (zone.points && zone.points.length > 0) {
+                    ctx.beginPath();
+                    ctx.moveTo(zone.points[0][0], zone.points[0][1]);
+                    zone.points.forEach(point => ctx.lineTo(point[0], point[1]));
+                    ctx.closePath();
+                    ctx.strokeStyle = 'rgba(0, 255, 0, 0.8)';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                    ctx.fillStyle = 'rgba(0, 255, 0, 0.1)';
+                    ctx.fill();
+
+                    // Draw zone name
+                    if (zone.name) {
+                        const centerX = zone.points.reduce((sum, p) => sum + p[0], 0) / zone.points.length;
+                        const centerY = zone.points.reduce((sum, p) => sum + p[1], 0) / zone.points.length;
+                        ctx.fillStyle = 'white';
+                        ctx.font = '14px Arial';
+                        ctx.fillText(zone.name, centerX - 20, centerY);
+                    }
+
+                    // Draw edit points
+                    if (camState.editing) {
+                        zone.points.forEach(point => {
+                            ctx.beginPath();
+                            ctx.arc(point[0], point[1], 5, 0, 2 * Math.PI);
+                            ctx.fillStyle = 'red';
+                            ctx.fill();
+                        });
+                    }
+                }
+            });
+
+            // Draw current drawing
+            if (camState.drawing && camState.currentPoints.length > 0) {
+                ctx.beginPath();
+                ctx.moveTo(camState.currentPoints[0][0], camState.currentPoints[0][1]);
+                camState.currentPoints.forEach(point => ctx.lineTo(point[0], point[1]));
+                ctx.strokeStyle = 'yellow';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                camState.currentPoints.forEach(point => {
+                    ctx.beginPath();
+                    ctx.arc(point[0], point[1], 4, 0, 2 * Math.PI);
+                    ctx.fillStyle = 'yellow';
+                    ctx.fill();
+                });
+            }
+        }
+
+        function getCanvasCoordinates(event, canvas) {
+            const rect = canvas.getBoundingClientRect();
+            // Convert displayed (scaled) coordinates to original canvas pixels
+            return {
+                x: (event.clientX - rect.left) / displayScale,
+                y: (event.clientY - rect.top) / displayScale
+            };
+        }
+
+        function handleCanvasClick(cam, canvas, event) {
+            const camState = state[cam];
+            const camId = cam === 'cam1' ? camId1 : camId2;
+            const coords = getCanvasCoordinates(event, canvas);
+
+            if (camState.drawing) {
+                camState.currentPoints.push([coords.x, coords.y]);
+                redraw(cam);
+            } else if (camState.editing) {
+                // Check if clicking on a zone label to rename
+                for (let i = 0; i < camState.zones.length; i++) {
+                    const zone = camState.zones[i];
+                    if (zone.points && zone.points.length > 0) {
+                        const centerX = zone.points.reduce((sum, p) => sum + p[0], 0) / zone.points.length;
+                        const centerY = zone.points.reduce((sum, p) => sum + p[1], 0) / zone.points.length;
+                        if (Math.abs(coords.x - centerX) < 50 && Math.abs(coords.y - centerY) < 20) {
+                            camState.selectedZoneForRenameIndex = i;
+                            currentActiveCam = cam;
+                            newZoneNameInput.value = zone.name || `Zone ${i + 1}`;
+                            renameModal.style.display = 'block';
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+
+        function handleCanvasMouseDown(cam, canvas, event) {
+            const camState = state[cam];
+            if (!camState.editing) return;
+
+            const coords = getCanvasCoordinates(event, canvas);
+            
+            for (let zoneIndex = 0; zoneIndex < camState.zones.length; zoneIndex++) {
+                const zone = camState.zones[zoneIndex];
+                for (let pointIndex = 0; pointIndex < zone.points.length; pointIndex++) {
+                    const point = zone.points[pointIndex];
+                    const distance = Math.sqrt(Math.pow(coords.x - point[0], 2) + Math.pow(coords.y - point[1], 2));
+                    if (distance < 10) {
+                        camState.isDraggingPoint = true;
+                        camState.draggedZoneIndex = zoneIndex;
+                        camState.draggedPointIndex = pointIndex;
+                        return;
+                    }
+                }
+            }
+        }
+
+        function handleCanvasMouseMove(cam, canvas, event) {
+            const camState = state[cam];
+            if (!camState.isDraggingPoint) return;
+
+            const coords = getCanvasCoordinates(event, canvas);
+            camState.zones[camState.draggedZoneIndex].points[camState.draggedPointIndex] = [coords.x, coords.y];
+            redraw(cam);
+        }
+
+        function handleCanvasMouseUp(cam, camId) {
+            const camState = state[cam];
+            if (camState.isDraggingPoint) {
+                camState.isDraggingPoint = false;
+                camState.draggedZoneIndex = null;
+                camState.draggedPointIndex = null;
+                saveZones(cam, camId);
+            }
+        }
+
+        function handleKeyDown(event) {
+            if (event.key === 'Enter') {
+                ['cam1', 'cam2'].forEach(cam => {
+                    const camState = state[cam];
+                    if (camState.drawing && camState.currentPoints.length >= 3) {
+                        const newZone = {
+                            id: generateUUID(),
+                            name: `Zone ${camState.zones.length + 1}`,
+                            points: camState.currentPoints
+                        };
+                        camState.zones.push(newZone);
+                        camState.currentPoints = [];
+                        camState.drawing = false;
+                        
+                        const camId = cam === 'cam1' ? camId1 : camId2;
+                        const btn = cam === 'cam1' ? controls.cam1.start : controls.cam2.start;
+                        btn.textContent = 'Start Drawing';
+                        btn.innerHTML = '<i class="fa-solid fa-pencil"></i> ' + (cam === 'cam1' ? 'Cam1' : 'Cam2');
+                        
+                        saveZones(cam, camId);
+                        redraw(cam);
+                    }
+                });
+            }
+        }
+
+        // Set up event listeners
+        canvas1.addEventListener('click', (e) => handleCanvasClick('cam1', canvas1, e));
+        canvas1.addEventListener('mousedown', (e) => handleCanvasMouseDown('cam1', canvas1, e));
+        canvas1.addEventListener('mousemove', (e) => handleCanvasMouseMove('cam1', canvas1, e));
+        canvas1.addEventListener('mouseup', () => handleCanvasMouseUp('cam1', camId1));
+
+        canvas2.addEventListener('click', (e) => handleCanvasClick('cam2', canvas2, e));
+        canvas2.addEventListener('mousedown', (e) => handleCanvasMouseDown('cam2', canvas2, e));
+        canvas2.addEventListener('mousemove', (e) => handleCanvasMouseMove('cam2', canvas2, e));
+        canvas2.addEventListener('mouseup', () => handleCanvasMouseUp('cam2', camId2));
+
+        document.addEventListener('keydown', handleKeyDown);
+
+        // Control button handlers
+        function setupControls(cam, camId) {
+            const ctrl = cam === 'cam1' ? controls.cam1 : controls.cam2;
+            const camState = state[cam];
+
+            ctrl.start.addEventListener('click', () => {
+                camState.drawing = !camState.drawing;
+                if (camState.drawing) {
+                    camState.editing = false;
+                    camState.currentPoints = [];
+                    ctrl.start.innerHTML = '<i class="fa-solid fa-stop"></i> Stop';
+                    ctrl.edit.textContent = 'Edit Zones';
+                } else {
+                    ctrl.start.innerHTML = '<i class="fa-solid fa-pencil"></i> ' + (cam === 'cam1' ? 'Cam1' : 'Cam2');
+                }
+            });
+
+            ctrl.edit.addEventListener('click', () => {
+                camState.editing = !camState.editing;
+                if (camState.editing) {
+                    camState.drawing = false;
+                    ctrl.edit.innerHTML = '<i class="fa-solid fa-stop"></i> Stop Edit';
+                    ctrl.start.innerHTML = '<i class="fa-solid fa-pencil"></i> ' + (cam === 'cam1' ? 'Cam1' : 'Cam2');
+                } else {
+                    ctrl.edit.innerHTML = '<i class="fa-solid fa-pen-to-square"></i> ' + (cam === 'cam1' ? 'Cam1' : 'Cam2');
+                }
+                redraw(cam);
+            });
+
+            ctrl.delete.addEventListener('click', () => {
+                if (camState.zones.length > 0) {
+                    camState.zones.pop();
+                    saveZones(cam, camId);
+                    redraw(cam);
+                }
+            });
+
+            ctrl.clear.addEventListener('click', () => {
+                if (confirm(`Clear all zones for Camera ${camId}?`)) {
+                    camState.zones = [];
+                    saveZones(cam, camId);
+                    redraw(cam);
+                }
+            });
+        }
+
+        setupControls('cam1', camId1);
+        setupControls('cam2', camId2);
+
+        // Modal handlers
+        helpBtn.addEventListener('click', () => {
+            instructionsModal.style.display = 'block';
+        });
+
+        closeInstructionsModalBtn.addEventListener('click', () => {
+            instructionsModal.style.display = 'none';
+        });
+
+        closeRenameModalBtn.addEventListener('click', () => {
+            renameModal.style.display = 'none';
+        });
+
+        saveRenameBtn.addEventListener('click', () => {
+            if (currentActiveCam && state[currentActiveCam].selectedZoneForRenameIndex !== null) {
+                const newName = newZoneNameInput.value.trim();
+                if (newName) {
+                    state[currentActiveCam].zones[state[currentActiveCam].selectedZoneForRenameIndex].name = newName;
+                    const camId = currentActiveCam === 'cam1' ? camId1 : camId2;
+                    saveZones(currentActiveCam, camId);
+                    redraw(currentActiveCam);
+                }
+                renameModal.style.display = 'none';
+                state[currentActiveCam].selectedZoneForRenameIndex = null;
+            }
+        });
+
+        window.addEventListener('click', (event) => {
+            if (event.target === instructionsModal) {
+                instructionsModal.style.display = 'none';
+            }
+            if (event.target === renameModal) {
+                renameModal.style.display = 'none';
+            }
+        });
+
+        // Recompute scale on window resize to fit side-by-side
+        window.addEventListener('resize', applyScale);
+
+        // Initialize
+        initializeStream();
+    </script>
+</body>
+
+</html>
