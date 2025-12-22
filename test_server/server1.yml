@@ -27,3 +27,40 @@ paths:
       -c copy
       -f rtsp
       rtsp://localhost:8554/camera2
+  camera3:
+    runOnInit: >
+      C:/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe
+      -re
+      -stream_loop -1
+      -i "C:/Users/Yash Mahajan/Desktop/GitHub/Panache_CCTVProject/test_server/test3.mp4"
+      -c copy
+      -f rtsp
+      rtsp://localhost:8554/camera3
+  camera4:
+    runOnInit: >
+      C:/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe
+      -re
+      -stream_loop -1
+      -i "C:/Users/Yash Mahajan/Desktop/GitHub/Panache_CCTVProject/test_server/test4.mp4"
+      -c copy
+      -f rtsp
+      rtsp://localhost:8554/camera4
+  camera5:
+    runOnInit: >
+      C:/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe
+      -re
+      -stream_loop -1
+      -i "C:/Users/Yash Mahajan/Desktop/GitHub/Panache_CCTVProject/test_server/test5.mp4"
+      -c copy
+      -f rtsp
+      rtsp://localhost:8554/camera5
+  camera6:
+    runOnInit: >
+      C:/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe
+      -re
+      -stream_loop -1
+      -i "C:/Users/Yash Mahajan/Desktop/GitHub/Panache_CCTVProject/test_server/test6.mp4"
+      -c copy
+      -f rtsp
+      rtsp://localhost:8554/camera6
+

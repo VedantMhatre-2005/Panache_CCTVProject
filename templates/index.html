@@ -30,15 +30,40 @@
             <div class="cameras-section">
                 <h2>Your Camera Streams</h2>
                 {% if cameras %}
-                <div class="dual-stream-button-container">
-                    {% if cameras|length >= 2 %}
-                    <a href="/dual_stream/{{ cameras[0].id }}/{{ cameras[1].id }}">
-                        <button type="button" class="dual-stream-btn">
-                            🎥🎥 View First Two Cameras Side-by-Side (Optimized Multi-threading)
-                        </button>
-                    </a>
-                    {% endif %}
+
+                <!-- Multi-Camera Selection -->
+                <div class="multi-camera-selection">
+                    <h3>📹 Multi-Camera Grid View</h3>
+                    <p>Select cameras to view simultaneously in a responsive grid layout</p>
+
+                    <form id="multiCameraForm" action="/multi_stream" method="GET">
+                        <div class="camera-checkboxes">
+                            {% for camera in cameras %}
+                            <label class="checkbox-label">
+                                <input type="checkbox" name="cams" value="{{ camera.id }}" class="camera-checkbox">
+                                <span class="checkbox-text">Camera {{ loop.index }} - {{ camera.rtsp_url[:40]
+                                    }}...</span>
+                            </label>
+                            {% endfor %}
+                        </div>
+
+                        <div class="multi-camera-buttons">
+                            <button type="button" id="selectAllBtn" class="btn-secondary">
+                                ✓ Select All
+                            </button>
+                            <button type="button" id="clearAllBtn" class="btn-secondary">
+                                ✗ Clear All
+                            </button>
+                            <button type="submit" class="btn-primary" id="viewSelectedBtn">
+                                🎥 View Selected Cameras (<span id="selectedCount">0</span>)
+                            </button>
+                        </div>
+                    </form>
                 </div>
+
+                <div class="divider"></div>
+
+                <h3>Individual Camera Controls</h3>
                 <div class="camera-grid">
                     {% for camera in cameras %}
                     <div class="camera-card">
@@ -64,6 +89,59 @@
             </div>
         </div>
     </div>
+
+    <script>
+        // Multi-Camera Selection JavaScript
+        const checkboxes = document.querySelectorAll('.camera-checkbox');
+        const selectedCountSpan = document.getElementById('selectedCount');
+        const selectAllBtn = document.getElementById('selectAllBtn');
+        const clearAllBtn = document.getElementById('clearAllBtn');
+        const viewSelectedBtn = document.getElementById('viewSelectedBtn');
+        const multiCameraForm = document.getElementById('multiCameraForm');
+
+        // Update selected count
+        function updateSelectedCount() {
+            const selected = Array.from(checkboxes).filter(cb => cb.checked);
+            selectedCountSpan.textContent = selected.length;
+            viewSelectedBtn.disabled = selected.length === 0;
+        }
+
+        // Select all cameras
+        selectAllBtn.addEventListener('click', () => {
+            checkboxes.forEach(cb => cb.checked = true);
+            updateSelectedCount();
+        });
+
+        // Clear all selections
+        clearAllBtn.addEventListener('click', () => {
+            checkboxes.forEach(cb => cb.checked = false);
+            updateSelectedCount();
+        });
+
+        // Update count on checkbox change
+        checkboxes.forEach(cb => {
+            cb.addEventListener('change', updateSelectedCount);
+        });
+
+        // Form submission: convert checkboxes to comma-separated query param
+        multiCameraForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const selected = Array.from(checkboxes)
+                .filter(cb => cb.checked)
+                .map(cb => cb.value);
+
+            if (selected.length === 0) {
+                alert('Please select at least one camera to view');
+                return;
+            }
+
+            // Redirect with selected cameras
+            window.location.href = `/multi_stream?cams=${selected.join(',')}`;
+        });
+
+        // Initialize
+        updateSelectedCount();
+    </script>
 </body>
 
 </html>

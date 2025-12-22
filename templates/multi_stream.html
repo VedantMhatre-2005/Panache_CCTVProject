@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-Camera Grid View</title>
+    <link rel="stylesheet" href="../static/css/multi_stream.css">
+</head>
+
+<body>
+    <div class="container">
+        <header class="header">
+            <div class="header-left">
+                <h1>🎥 Multi-Camera Grid View</h1>
+                <p class="subtitle">{{ num_cameras }} Camera(s) - Real-time Vehicle Detection</p>
+            </div>
+            <div class="header-right">
+                <a href="/" class="btn-back">← Back to Dashboard</a>
+                <a href="/logout" class="btn-logout">Logout</a>
+            </div>
+        </header>
+
+        <main class="main-content">
+            <!-- Multi-Camera Grid Stream -->
+            <div class="video-container">
+                <img src="/multi_video_feed?cams={{ camera_ids }}" alt="Multi-Camera Grid Feed" class="grid-stream"
+                    id="gridStream">
+                <div class="stream-overlay">
+                    <div class="stream-status">
+                        <span class="status-indicator"></span>
+                        <span class="status-text">Live</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Camera Info Panel -->
+            <div class="info-panel">
+                <h2>📊 System Information</h2>
+                <div class="info-grid">
+                    <div class="info-item">
+                        <span class="info-label">Cameras Active:</span>
+                        <span class="info-value">{{ num_cameras }}</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Detection Model:</span>
+                        <span class="info-value">YOLO 11 Nano</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Stream Status:</span>
+                        <span class="info-value status-live">● Live</span>
+                    </div>
+                </div>
+
+                <!-- Instructions -->
+                <div class="instructions">
+                    <h3>ℹ️ How to Use</h3>
+                    <ul>
+                        <li>✓ All selected cameras are displayed in a responsive grid</li>
+                        <li>✓ Vehicle detection is running on all streams</li>
+                        <li>✓ Green boxes indicate detected vehicles</li>
+                        <li>✓ Detection stats are saved per camera</li>
+                        <li>ℹ To edit zones, go back to individual camera view</li>
+                    </ul>
+                </div>
+
+                <!-- Performance Tips -->
+                <div class="tips">
+                    <h3>⚡ Performance Tips</h3>
+                    <ul>
+                        <li>Close other applications for better performance</li>
+                        <li>3-4 cameras recommended for smooth operation</li>
+                        <li>Lower resolution used automatically for 4+ cameras</li>
+                        <li>GPU acceleration improves speed significantly</li>
+                    </ul>
+                </div>
+            </div>
+        </main>
+
+        <footer class="footer">
+            <p>&copy; 2025 Panache CCTV Vehicle Analytics | Multi-Camera Grid View</p>
+        </footer>
+    </div>
+
+    <script>
+        // Auto-reload on connection loss
+        const gridStream = document.getElementById('gridStream');
+
+        gridStream.onerror = function () {
+            console.log('Stream error, attempting reload...');
+            setTimeout(() => {
+                gridStream.src = gridStream.src;
+            }, 2000);
+        };
+
+        // Status indicator animation
+        const statusIndicator = document.querySelector('.status-indicator');
+        setInterval(() => {
+            statusIndicator.classList.toggle('pulse');
+        }, 1000);
+    </script>
+</body>
+
+</html>
