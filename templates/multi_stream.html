@@ -148,7 +148,7 @@
         // Get camera IDs from server
         const cameraIds = '{{ camera_ids }}'.split(',').map(id => id.trim());
         const numCameras = parseInt('{{ num_cameras }}', 10);
-        const cameraNames = {{ camera_names_json | safe }};
+        const cameraNames = JSON.parse('{{ camera_names_json | safe }}');
 
         // State management
         let currentEnlargedCamera = null;
