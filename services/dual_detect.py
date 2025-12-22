@@ -70,15 +70,15 @@ class OptimizedDualVideoCamera:
         self.frame_width = 854
         self.frame_height = 480
         # Tunables with environment overrides
-        self.target_fps = int(os.getenv('DUAL_TARGET_FPS', '12'))
+        self.target_fps = int(os.getenv('DUAL_TARGET_FPS', '15'))
         self.conf_threshold = 0.5
 
         # Inference tuning
-        self.yolo_imgsz = int(os.getenv('YOLO_IMGSZ', '320'))
-        self.max_detections = 30
+        self.yolo_imgsz = int(os.getenv('YOLO_IMGSZ', '256'))
+        self.max_detections = 20
 
         # JPEG encode tuning
-        self.jpeg_quality = int(os.getenv('JPEG_QUALITY', '70'))
+        self.jpeg_quality = int(os.getenv('JPEG_QUALITY', '60'))
         # Optional slight blur on output before JPEG (kernel size; 0 disables)
         try:
             self.output_blur_kernel = int(os.getenv('OUTPUT_BLUR', '0'))
@@ -98,11 +98,11 @@ class OptimizedDualVideoCamera:
             self.annotate_zones = False
 
         # TensorRT optimization support (3-5x speedup on NVIDIA GPUs)
-        self.use_tensorrt = os.getenv('USE_TENSORRT', '0').lower() in ('1', 'true', 'yes')
+        self.use_tensorrt = os.getenv('USE_TENSORRT', '1').lower() in ('1', 'true', 'yes')
         self.tensorrt_dir = 'models/tensorrt'
         
         # Frame skipping for performance tuning (process every Nth frame)
-        self.frame_skip_rate = int(os.getenv('FRAME_SKIP_RATE', '1'))  # 1 = no skip, 2 = skip 1 of 2, etc.
+        self.frame_skip_rate = int(os.getenv('FRAME_SKIP_RATE', '2'))  # 1 = no skip, 2 = skip 1 of 2, etc.
         if self.frame_skip_rate < 1:
             self.frame_skip_rate = 1
         self.frame_skip_counter_1 = 0
@@ -202,7 +202,7 @@ class OptimizedDualVideoCamera:
         if self.use_subprocess_ffmpeg:
             try:
                 command = [
-                    r"C:/Users/vedan/Downloads/Panache_CCTVProject/ffmpeg-8.0.1-essentials_build/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe",
+                    r"D:/Application exe files/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe",
                     '-rtsp_transport', 'tcp',
                     '-i', self.rtsp_url_1,
                     '-fflags', 'nobuffer',
@@ -235,7 +235,7 @@ class OptimizedDualVideoCamera:
         if self.use_subprocess_ffmpeg:
             try:
                 command = [
-                    r"C:/Users/vedan/Downloads/Panache_CCTVProject/ffmpeg-8.0.1-essentials_build/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe",
+                    r"D:/Application exe files/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe",
                     '-rtsp_transport', 'tcp',
                     '-i', self.rtsp_url_2,
                     '-fflags', 'nobuffer',

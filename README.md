@@ -2,6 +2,75 @@
 
 This project provides web application for monitoring RTSP (Real-Time Streaming Protocol) camera streams, performing real-time object detection (specifically vehicles) using YOLOv8, and analyzing object presence within user-defined zones. Built with Flask, it offers a secure login system, camera management, live video streaming, and interactive zone drawing capabilities.
 
+## Quick Start
+
+### Option 1: Run with Global Python Installation (Recommended)
+
+1. **Check Dependencies:**
+   ```bash
+   python check_dependencies.py
+   ```
+
+2. **Run the Application:**
+   ```bash
+   python app.py
+   ```
+   Or on Windows:
+   ```bash
+   run.bat
+   ```
+
+### Option 2: Run with Virtual Environment
+
+1. **Create Virtual Environment:**
+   ```bash
+   python -m venv myenv
+   ```
+
+2. **Activate Virtual Environment:**
+   - Windows: `myenv\Scripts\activate`
+   - Linux/Mac: `source myenv/bin/activate`
+
+3. **Install Dependencies:**
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+4. **Optional: Install TensorRT for GPU acceleration (NVIDIA GPUs only):**
+   ```bash
+   pip install tensorrt
+   ```
+
+5. **Run the Application:**
+   ```bash
+   python app.py
+   ```
+
+## Dependencies
+
+### Required Packages
+- **flask**: Web framework
+- **opencv-python**: Computer vision library
+- **ultralytics**: YOLOv8 object detection
+- **shapely**: Geometric operations for zones
+- **python-dotenv**: Environment configuration
+
+### Optional Packages (for GPU acceleration)
+- **tensorrt**: NVIDIA TensorRT for 3-5x faster inference (requires NVIDIA GPU)
+
+The application will work without TensorRT but will run on CPU only.
+
+## Features
+
+- **Multi-Camera Support**: View 1-12 cameras simultaneously in a grid layout
+- **Real-time Object Detection**: YOLOv8-powered vehicle detection
+- **Interactive Zone Drawing**: Draw detection zones on each camera independently
+- **GPU Acceleration**: TensorRT optimization for NVIDIA GPUs
+- **Performance Optimization**: Automatic tuning based on system capabilities
+- **User Authentication**: Secure login system
+- **Camera Management**: Add/remove RTSP camera streams
+- **Statistics Dashboard**: Real-time detection statistics for each camera
+
 ## Table of Contents
 * [Project Overview and Structure](#rtsp-stream-based-vehicle-detection-and-zone-analytics)
     * [Core Files and Directories](#core-files-and-directories)
@@ -23,38 +92,128 @@ This project provides web application for monitoring RTSP (Real-Time Streaming P
 * [Test RTSP Server Setup](#test-rtsp-server-setup)
     * [How to Run the Test RTSP Server](#how-to-run-the-test-rtsp-server)
     * [How to Finetune the Test RTSP Server](#how-to-finetune-the-test-rtsp-server)
+* [Performance Optimization](#performance-optimization)
+    * [Automatic Performance Tuning](#automatic-performance-tuning)
+    * [Manual Configuration](#manual-configuration)
+    * [System-Specific Settings](#system-specific-settings)
+
+## Performance Optimization
+
+The application includes automatic performance tuning based on your system's capabilities, but you can also manually optimize settings for smoother video rendering.
+
+### Automatic Performance Tuning
+
+The system automatically detects your CPU cores and GPU memory to optimize settings:
+
+- **Low-end systems** (≤4 CPU cores): Reduced FPS, smaller model size, lower JPEG quality
+- **Mid-range systems** (≤8 CPU cores): Moderate settings for balanced performance
+- **High-end systems** (8+ CPU cores): Maximum performance settings
+
+### Manual Configuration
+
+Edit the `performance_config.env` file to customize settings:
+
+```bash
+# Higher FPS = smoother video but more CPU/GPU usage
+MULTI_TARGET_FPS=15
+
+# Higher quality = better image but more bandwidth
+JPEG_QUALITY=75
+
+# Smaller size = faster processing but less accurate detection
+YOLO_IMGSZ=224
+
+# Fewer detections = faster processing
+MAX_DETECTIONS=15
+
+# Frame skipping: 1 = process every frame, 2 = every 2nd frame, etc.
+FRAME_SKIP_RATE=2
+```
+
+### System-Specific Settings
+
+**For Low-End Systems (4GB RAM, integrated graphics):**
+```bash
+MULTI_TARGET_FPS=10
+YOLO_IMGSZ=192
+MAX_DETECTIONS=10
+JPEG_QUALITY=65
+FRAME_SKIP_RATE=3
+```
+
+**For High-End Systems (16GB+ RAM, dedicated GPU):**
+```bash
+MULTI_TARGET_FPS=20
+YOLO_IMGSZ=256
+MAX_DETECTIONS=20
+JPEG_QUALITY=85
+FRAME_SKIP_RATE=1
+```
+
+**For Network Optimization (slow internet):**
+```bash
+JPEG_QUALITY=60
+FRAME_SKIP_RATE=2
+YOLO_IMGSZ=192
+```
+
+### GPU Optimization
+
+- Enable TensorRT for 3-5x faster inference on NVIDIA GPUs
+- The system automatically converts models to TensorRT format on first run
+- Set `USE_TENSORRT=0` to disable if you encounter issues
+
+### Troubleshooting Performance Issues
+
+1. **Choppy video**: Reduce `MULTI_TARGET_FPS` or increase `FRAME_SKIP_RATE`
+2. **High CPU usage**: Increase `FRAME_SKIP_RATE` or reduce `YOLO_IMGSZ`
+3. **High memory usage**: Reduce `MAX_DETECTIONS` or `YOLO_IMGSZ`
+4. **Network lag**: Reduce `JPEG_QUALITY` or increase `FRAME_SKIP_RATE`
 
 ## Project Structure
 ```
 .
-├── app.py
-├── requirements.txt
-├── yolov8n.pt
-├── data
-├── routes
-│   ├── init.py
-│   ├── auth_routes.py
-│   ├── camera_routes.py
-│   └── stream_routes.py
-├── services
-│   ├── init.py
-│   ├── camera_state.py
-│   └── detect.py
-├── static
-│   └── css
-│       ├── index.css
-│       ├── login.css
-│       ├── register.css
-│       └── stream.css
-├── templates
-│   ├── index.html
-│   ├── login.html
-│   ├── register.html
-│   └── stream.html
-└── utils
-    ├── init.py
-    ├── user_camera_utils.py
-    └── zones.py
+├── app.py                          # Main Flask application
+├── check_dependencies.py           # Dependency checker script
+├── run.bat                         # Windows batch file to run app
+├── requirements.txt                # Python dependencies
+├── performance_config.env          # Performance configuration
+├── yolov8n.pt                      # YOLOv8 model weights
+├── yolov8n.onnx                    # ONNX model for TensorRT
+├── data/                           # Application data (stats, zones, users)
+├── routes/                         # Flask route handlers
+│   ├── __init__.py
+│   ├── auth_routes.py             # Authentication routes
+│   ├── camera_routes.py           # Camera management routes
+│   ├── stream_routes.py           # Single camera stream routes
+│   ├── dual_stream_routes.py      # Dual camera stream routes
+│   └── multi_stream_routes.py     # Multi-camera stream routes
+├── services/                       # Business logic services
+│   ├── __init__.py
+│   ├── camera_state.py            # Camera state management
+│   ├── detect.py                   # Single camera detection service
+│   ├── dual_detect.py             # Dual camera detection service
+│   └── multi_detect.py            # Multi-camera detection service
+├── static/                         # Static web assets
+│   └── css/
+│       ├── index.css
+│       ├── login.css
+│       ├── register.css
+│       ├── stream.css
+│       ├── dual_stream.css
+│       └── multi_stream.css
+├── templates/                      # HTML templates
+│   ├── index.html
+│   ├── login.html
+│   ├── register.html
+│   ├── stream.html
+│   ├── dual_stream.html
+│   └── multi_stream.html
+├── utils/                          # Utility functions
+│   ├── __init__.py
+│   ├── user_camera_utils.py
+│   └── zones.py
+└── test_server/                   # Test RTSP server setup
 ```
 
 ---

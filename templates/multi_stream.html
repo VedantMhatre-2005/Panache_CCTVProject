@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi Camera Stream</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <link rel="stylesheet" href="/static/css/multi_stream.css">
+</head>
+
+<body>
+    <div class="header">
+        <h5>MULTI CAMERA VIEW - {{ num_cameras }} Cameras</h5>
+    </div>
+
+    <div class="container">
+        <div class="help-section">
+            <button id="helpBtn" class="help-button">Help?</button>
+        </div>
+
+        <div class="main-content">
+            <div class="controls">
+                {% for cam_id in cam_ids %}
+                <div class="control-group">
+                    <label>Camera {{ loop.index }} Controls:</label>
+                    <button id="start{{ loop.index }}" title="Start Drawing Cam {{ loop.index }}"><i class="fa-solid fa-pencil"></i> Cam{{ loop.index }}</button>
+                    <button id="edit{{ loop.index }}" title="Edit Zones Cam {{ loop.index }}"><i class="fa-solid fa-pen-to-square"></i> Cam{{ loop.index }}</button>
+                    <button id="delete{{ loop.index }}" class="delete-btn" title="Delete Last Zone Cam {{ loop.index }}"><i class="fa-solid fa-trash-can"></i> Cam{{ loop.index }}</button>
+                    <button id="clear{{ loop.index }}" class="clear-btn" title="Clear All Zones Cam {{ loop.index }}"><i class="fa-solid fa-broom"></i> Cam{{ loop.index }}</button>
+                </div>
+                {% endfor %}
+                <button onclick="window.location.href='/'" title="Back to Home"><i class="fa-solid fa-house"></i></button>
+            </div>
+
+            <div class="video-container" id="videoContainer">
+                <div id="loadingOverlay" class="loading-overlay">
+                    <div class="spinner"></div>
+                    <div>Loading {{ num_cameras }} Streams...</div>
+                </div>
+                <div class="multi-video-wrapper" id="multiWrapper" data-cameras="{{ num_cameras }}">
+                    <img id="video" src="/multi_video_feed/{{ cam_ids|join(',') }}" alt="Multi Camera Stream" style="display: none;">
+                    {% for cam_id in cam_ids %}
+                    <canvas id="canvas{{ loop.index }}" class="video-canvas"></canvas>
+                    <div class="camera-label" id="label{{ loop.index }}">Camera {{ loop.index }}</div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="stats-container">
+                {% for cam_id in cam_ids %}
+                <div class="stats-panel">
+                    <h3>Camera {{ loop.index }} Stats</h3>
+                    <div id="stats-content{{ loop.index }}" class="stats-grid">Loading...</div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <div id="instructionsModal" class="modal">
+        <div class="modal-content">
+            <span class="close-button" id="closeInstructionsModalBtn">&times;</span>
+            <h2>How to Use Multi Camera View</h2>
+            <div class="instructions-content">
+                <section>
+                    <h3>Independent Zone Creation:</h3>
+                    <ul>
+                        <li>Each camera has its own set of controls (Cam1, Cam2, etc.)</li>
+                        <li>Click "Start Drawing" for the camera you want to create zones on</li>
+                        <li>Click points on that camera's video to create polygon vertices</li>
+                        <li>Press Enter to complete the zone</li>
+                        <li>You can work on any camera at any time</li>
+                    </ul>
+                </section>
+                <section>
+                    <h3>Editing Zones:</h3>
+                    <ul>
+                        <li>Click "Edit Zones" for the specific camera</li>
+                        <li>Click and drag vertices to reshape zones</li>
+                        <li>Click on zone labels to rename them</li>
+                        <li>Use Delete/Clear buttons for each camera independently</li>
+                    </ul>
+                </section>
+                <section>
+                    <h3>Performance Tips:</h3>
+                    <ul>
+                        <li>All cameras process in parallel using multithreading</li>
+                        <li>GPU acceleration enabled for maximum performance</li>
+                        <li>Frame skipping optimized for multi-camera viewing</li>
+                        <li>TensorRT optimization for 3-5x faster inference</li>
+                    </ul>
+                </section>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Configuration
+        const numCameras = {{ num_cameras }};
+        const cameraIds = {{ cam_ids|tojson }};
+        const cameraIdsString = '{{ cam_ids|join(",") }}';
+
+        // State for each camera
+        let state = {};
+        cameraIds.forEach((camId, index) => {
+            state[index] = {
+                drawing: false,
+                editing: false,
+                currentPoints: [],
+                zones: [],
+                isDraggingPoint: false,
+                draggedZoneIndex: null,
+                draggedPointIndex: null,
+                selectedZoneForRenameIndex: null,
+                statsIntervalId: null
+            };
+        });
+
+        // Canvas and video elements
+        let canvases = [];
+        let video = document.getElementById('video');
+        let loadingOverlay = document.getElementById('loadingOverlay');
+        let multiWrapper = document.getElementById('multiWrapper');
+        let VIDEO_W = null;
+        let VIDEO_H = null;
+        let CELL_W = null;
+        let CELL_H = null;
+        let GRID_COLS = null;
+        let GRID_ROWS = null;
+        let displayScale = 10; // scale applied to wrapper for fitting
+
+        function generateUUID() {
+            return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+                var r = Math.random() * 16 | 0, v = c == 'x' ? r : (r & 0x3 | 0x8);
+                return v.toString(16);
+            });
+        }
+
+        // Video load handler - fires when image loads
+        video.onload = () => {
+            console.log('Multi video loaded:', {width: video.naturalWidth, height: video.naturalHeight});
+            loadingOverlay.style.display = 'none';
+            video.style.display = 'block';
+            initializeCanvases();
+        };
+
+        video.onerror = (error) => {
+            console.error('Error loading multi video:', error);
+            loadingOverlay.innerHTML = '<div style="color:red;">Error loading streams. Retrying...</div><div class="spinner"></div>';
+            setTimeout(() => {
+                video.src = video.src; // Retry
+            }, 3000);
+        };
+
+        function initializeCanvases() {
+            // Get video dimensions
+            VIDEO_W = video.naturalWidth;
+            VIDEO_H = video.naturalHeight;
+
+            // Calculate grid dimensions dynamically based on camera count
+            if (numCameras === 1) {
+                GRID_COLS = 1;
+                GRID_ROWS = 1;
+            } else if (numCameras === 2) {
+                GRID_COLS = 2;
+                GRID_ROWS = 1;
+            } else if (numCameras === 3) {
+                GRID_COLS = 2;
+                GRID_ROWS = 2;
+            } else if (numCameras === 4) {
+                GRID_COLS = 2;
+                GRID_ROWS = 2;
+            } else {
+                // For 5+ cameras, use sqrt-based calculation
+                GRID_COLS = Math.ceil(Math.sqrt(numCameras));
+                GRID_ROWS = Math.ceil(numCameras / GRID_COLS);
+            }
+            
+            CELL_W = Math.floor(VIDEO_W / GRID_COLS);
+            CELL_H = Math.floor(VIDEO_H / GRID_ROWS);
+
+            console.log(`Video: ${VIDEO_W}x${VIDEO_H}, Cameras: ${numCameras}, Grid: ${GRID_COLS}x${GRID_ROWS}, Cell: ${CELL_W}x${CELL_H}`);
+
+            // Set wrapper size to actual video dimensions
+            multiWrapper.style.width = VIDEO_W + 'px';
+            multiWrapper.style.height = VIDEO_H + 'px';
+
+            // Show the video image
+            video.style.display = 'block';
+
+            // Initialize canvases - position them as overlays
+            for (let i = 0; i < numCameras; i++) {
+                const canvas = document.getElementById(`canvas${i + 1}`);
+                if (!canvas) continue;
+                
+                canvases.push(canvas);
+
+                // Calculate grid position
+                const col = i % GRID_COLS;
+                const row = Math.floor(i / GRID_COLS);
+                const leftPos = col * CELL_W;
+                const topPos = row * CELL_H;
+
+                // Set canvas dimensions to match cell size
+                canvas.width = CELL_W;
+                canvas.height = CELL_H;
+
+                // Position absolutely using inline styles to ensure they work
+                canvas.style.position = 'absolute';
+                canvas.style.left = leftPos + 'px';
+                canvas.style.top = topPos + 'px';
+                canvas.style.width = CELL_W + 'px';
+                canvas.style.height = CELL_H + 'px';
+                canvas.style.zIndex = '10';
+                canvas.style.cursor = 'crosshair';
+                canvas.style.background = 'transparent';
+                canvas.style.border = 'none';
+
+                // Ensure canvas is in the wrapper
+                if (canvas.parentNode !== multiWrapper) {
+                    multiWrapper.appendChild(canvas);
+                }
+
+                // Also position the label
+                const label = document.getElementById(`label${i + 1}`);
+                if (label) {
+                    label.style.position = 'absolute';
+                    label.style.left = leftPos + 10 + 'px';
+                    label.style.top = topPos + 10 + 'px';
+                    label.style.zIndex = '11';
+                }
+            }
+
+            setupEventListeners();
+            loadZonesForAllCameras();
+            startStatsUpdates();
+            applyScale();
+        }
+
+        function applyScale() {
+            if (!VIDEO_W || !VIDEO_H) return;
+            const videoContainer = document.getElementById('videoContainer');
+            const maxWidth = videoContainer.clientWidth - 24; // padding buffer
+            const maxHeight = window.innerHeight - 300; // Leave space for controls and stats
+            displayScale = Math.min(maxWidth / VIDEO_W, maxHeight / VIDEO_H, 1);
+            if (!isFinite(displayScale) || displayScale <= 0) displayScale = 1;
+            multiWrapper.style.transformOrigin = 'top ';
+            multiWrapper.style.transform = `scale(${displayScale+0.5})`;
+            // ensure container height fits scaled content
+            videoContainer.style.height = ((displayScale+1.5)*num_cameras*100) + '1000px';
+        }
+
+        function setupEventListeners() {
+            // Canvas click events for zone drawing and editing
+            canvases.forEach((canvas, index) => {
+                canvas.addEventListener('click', (e) => handleCanvasClick(index, canvas, e));
+                canvas.addEventListener('mousedown', (e) => handleCanvasMouseDown(index, canvas, e));
+                canvas.addEventListener('mousemove', (e) => handleCanvasMouseMove(index, canvas, e));
+                canvas.addEventListener('mouseup', () => handleCanvasMouseUp(index, cameraIds[index]));
+            });
+
+            // Keyboard events for zone completion
+            document.addEventListener('keydown', handleKeyDown);
+
+            // Control button events
+            for (let i = 1; i <= numCameras; i++) {
+                const cameraIndex = i - 1;
+                const camId = cameraIds[cameraIndex];
+                
+                document.getElementById(`start${i}`).addEventListener('click', () => {
+                    toggleDrawing(cameraIndex, camId);
+                });
+                document.getElementById(`edit${i}`).addEventListener('click', () => {
+                    toggleEditMode(cameraIndex, camId);
+                });
+                document.getElementById(`delete${i}`).addEventListener('click', () => {
+                    deleteLastZone(cameraIndex, camId);
+                });
+                document.getElementById(`clear${i}`).addEventListener('click', () => {
+                    clearAllZones(cameraIndex, camId);
+                });
+            }
+
+            // Help modal
+            document.getElementById('helpBtn').addEventListener('click', showInstructions);
+            document.getElementById('closeInstructionsModalBtn').addEventListener('click', hideInstructions);
+        }
+
+        function getCanvasCoordinates(event, canvas, cameraIndex) {
+            const rect = canvas.getBoundingClientRect();
+            const col = cameraIndex % GRID_COLS;
+            const row = Math.floor(cameraIndex / GRID_COLS);
+            
+            // Get mouse position relative to displayed canvas
+            const mouseX = event.clientX - rect.left;
+            const mouseY = event.clientY - rect.top;
+
+            // Account for display scaling
+            const canvasX = mouseX / displayScale;
+            const canvasY = mouseY / displayScale;
+
+            // Convert to video coordinates (accounting for grid position)
+            const videoX = (col * CELL_W) + canvasX;
+            const videoY = (row * CELL_H) + canvasY;
+            
+            return {
+                x: videoX,
+                y: videoY
+            };
+        }
+
+        function handleCanvasClick(cameraIndex, canvas, event) {
+            const camState = state[cameraIndex];
+            const coords = getCanvasCoordinates(event, canvas, cameraIndex);
+
+            if (camState.drawing) {
+                camState.currentPoints.push([coords.x, coords.y]);
+                redraw(cameraIndex);
+            } else if (camState.editing) {
+                // Check if clicking on a zone label to rename
+                for (let i = 0; i < camState.zones.length; i++) {
+                    const zone = camState.zones[i];
+                    if (zone.points && zone.points.length > 0) {
+                        const centerX = zone.points.reduce((sum, p) => sum + p[0], 0) / zone.points.length;
+                        const centerY = zone.points.reduce((sum, p) => sum + p[1], 0) / zone.points.length;
+                        if (Math.abs(coords.x - centerX) < 50 && Math.abs(coords.y - centerY) < 20) {
+                            const newName = prompt(`Rename zone "${zone.name}":`, zone.name);
+                            if (newName && newName.trim()) {
+                                zone.name = newName.trim();
+                                saveZones(cameraIndex, cameraIds[cameraIndex]);
+                                redraw(cameraIndex);
+                            }
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+
+        function handleCanvasMouseDown(cameraIndex, canvas, event) {
+            const camState = state[cameraIndex];
+            if (!camState.editing) return;
+
+            const coords = getCanvasCoordinates(event, canvas, cameraIndex);
+            
+            for (let zoneIndex = 0; zoneIndex < camState.zones.length; zoneIndex++) {
+                const zone = camState.zones[zoneIndex];
+                for (let pointIndex = 0; pointIndex < zone.points.length; pointIndex++) {
+                    const point = zone.points[pointIndex];
+                    const distance = Math.sqrt(Math.pow(coords.x - point[0], 2) + Math.pow(coords.y - point[1], 2));
+                    if (distance < 10) {
+                        camState.isDraggingPoint = true;
+                        camState.draggedZoneIndex = zoneIndex;
+                        camState.draggedPointIndex = pointIndex;
+                        return;
+                    }
+                }
+            }
+        }
+
+        function handleCanvasMouseMove(cameraIndex, canvas, event) {
+            const camState = state[cameraIndex];
+            if (!camState.isDraggingPoint) return;
+
+            const coords = getCanvasCoordinates(event, canvas, cameraIndex);
+            camState.zones[camState.draggedZoneIndex].points[camState.draggedPointIndex] = [coords.x, coords.y];
+            redraw(cameraIndex);
+        }
+
+        function handleCanvasMouseUp(cameraIndex, camId) {
+            const camState = state[cameraIndex];
+            if (camState.isDraggingPoint) {
+                camState.isDraggingPoint = false;
+                camState.draggedZoneIndex = null;
+                camState.draggedPointIndex = null;
+                saveZones(cameraIndex, camId);
+            }
+        }
+
+        function handleKeyDown(event) {
+            if (event.key === 'Enter') {
+                for (let i = 0; i < numCameras; i++) {
+                    const camState = state[i];
+                    if (camState.drawing && camState.currentPoints.length >= 3) {
+                        const newZone = {
+                            id: generateUUID(),
+                            name: `Zone ${camState.zones.length + 1}`,
+                            points: camState.currentPoints
+                        };
+                        camState.zones.push(newZone);
+                        camState.currentPoints = [];
+                        camState.drawing = false;
+                        
+                        const btn = document.getElementById(`start${i + 1}`);
+                        btn.innerHTML = '<i class="fa-solid fa-pencil"></i> Cam' + (i + 1);
+                        
+                        saveZones(i, cameraIds[i]);
+                        redraw(i);
+                        break;
+                    }
+                }
+            }
+        }
+
+        function toggleDrawing(cameraIndex, camId) {
+            const camState = state[cameraIndex];
+            camState.drawing = !camState.drawing;
+            const btn = document.getElementById(`start${cameraIndex + 1}`);
+            
+            if (camState.drawing) {
+                camState.editing = false;
+                camState.currentPoints = [];
+                btn.innerHTML = '<i class="fa-solid fa-stop"></i> Stop';
+                btn.classList.add('active');
+                const editBtn = document.getElementById(`edit${cameraIndex + 1}`);
+                editBtn.innerHTML = '<i class="fa-solid fa-pen-to-square"></i> Cam' + (cameraIndex + 1);
+                editBtn.classList.remove('active');
+            } else {
+                btn.innerHTML = '<i class="fa-solid fa-pencil"></i> Cam' + (cameraIndex + 1);
+                btn.classList.remove('active');
+            }
+            redraw(cameraIndex);
+        }
+
+        function toggleEditMode(cameraIndex, camId) {
+            const camState = state[cameraIndex];
+            camState.editing = !camState.editing;
+            const btn = document.getElementById(`edit${cameraIndex + 1}`);
+            
+            if (camState.editing) {
+                camState.drawing = false;
+                btn.innerHTML = '<i class="fa-solid fa-stop"></i> Stop Edit';
+                btn.classList.add('active');
+                const startBtn = document.getElementById(`start${cameraIndex + 1}`);
+                startBtn.innerHTML = '<i class="fa-solid fa-pencil"></i> Cam' + (cameraIndex + 1);
+                startBtn.classList.remove('active');
+            } else {
+                btn.innerHTML = '<i class="fa-solid fa-pen-to-square"></i> Cam' + (cameraIndex + 1);
+                btn.classList.remove('active');
+            }
+            redraw(cameraIndex);
+        }
+
+        function deleteLastZone(cameraIndex, camId) {
+            const camState = state[cameraIndex];
+            if (camState.zones.length > 0) {
+                camState.zones.pop();
+                saveZones(cameraIndex, camId);
+                redraw(cameraIndex);
+            }
+        }
+
+        function clearAllZones(cameraIndex, camId) {
+            const camState = state[cameraIndex];
+            if (confirm(`Clear all zones for Camera ${cameraIndex + 1}?`)) {
+                camState.zones = [];
+                saveZones(cameraIndex, camId);
+                redraw(cameraIndex);
+            }
+        }
+
+        function redraw(cameraIndex) {
+            const canvas = canvases[cameraIndex];
+            const ctx = canvas.getContext('2d');
+            const camState = state[cameraIndex];
+            const col = cameraIndex % GRID_COLS;
+            const row = Math.floor(cameraIndex / GRID_COLS);
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Calculate scaling from canvas display size to internal size
+            const scaleX = canvas.width / CELL_W;
+            const scaleY = canvas.height / CELL_H;
+
+            // Draw existing zones
+            camState.zones.forEach((zone, zoneIndex) => {
+                if (zone.points && zone.points.length > 0) {
+                    // Convert from video coordinates to canvas-local coordinates
+                    const canvasPoints = zone.points.map(p => [
+                        (p[0] - (col * CELL_W)) * scaleX,
+                        (p[1] - (row * CELL_H)) * scaleY
+                    ]);
+
+                    ctx.beginPath();
+                    ctx.moveTo(canvasPoints[0][0], canvasPoints[0][1]);
+                    canvasPoints.forEach(point => ctx.lineTo(point[0], point[1]));
+                    ctx.closePath();
+                    ctx.strokeStyle = 'rgba(0, 255, 0, 0.8)';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                    ctx.fillStyle = 'rgba(0, 255, 0, 0.1)';
+                    ctx.fill();
+
+                    // Draw zone name
+                    if (zone.name) {
+                        const centerX = canvasPoints.reduce((sum, p) => sum + p[0], 0) / canvasPoints.length;
+                        const centerY = canvasPoints.reduce((sum, p) => sum + p[1], 0) / canvasPoints.length;
+                        ctx.fillStyle = 'white';
+                        ctx.font = '14px Arial';
+                        ctx.fillText(zone.name, centerX - 20, centerY);
+                    }
+
+                    // Draw edit points
+                    if (camState.editing) {
+                        canvasPoints.forEach(point => {
+                            ctx.beginPath();
+                            ctx.arc(point[0], point[1], 5, 0, 2 * Math.PI);
+                            ctx.fillStyle = 'red';
+                            ctx.fill();
+                        });
+                    }
+                }
+            });
+
+            // Draw current drawing
+            if (camState.drawing && camState.currentPoints.length > 0) {
+                const canvasPoints = camState.currentPoints.map(p => [
+                    (p[0] - (col * CELL_W)) * scaleX,
+                    (p[1] - (row * CELL_H)) * scaleY
+                ]);
+
+                ctx.beginPath();
+                ctx.moveTo(canvasPoints[0][0], canvasPoints[0][1]);
+                canvasPoints.forEach(point => ctx.lineTo(point[0], point[1]));
+                ctx.strokeStyle = 'yellow';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                canvasPoints.forEach(point => {
+                    ctx.beginPath();
+                    ctx.arc(point[0], point[1], 4, 0, 2 * Math.PI);
+                    ctx.fillStyle = 'yellow';
+                    ctx.fill();
+                });
+            }
+        }
+
+        function saveZones(cameraIndex, camId) {
+            fetch(`/save_multi_zones/${camId}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ zones: state[cameraIndex].zones })
+            })
+            .then(response => {
+                if (response.ok) {
+                    console.log(`Zones saved for camera ${cameraIndex}`);
+                }
+            })
+            .catch(error => console.error(`Error saving zones for camera ${cameraIndex}:`, error));
+        }
+
+        function loadZonesForAllCameras() {
+            cameraIds.forEach((camId, index) => {
+                fetch(`/save_multi_zones/${camId}`)
+                    .then(response => response.json())
+                    .then(data => {
+                        state[index].zones = data.zones || [];
+                        state[index].zones = state[index].zones.map(zone => {
+                            if (!zone.id) {
+                                zone.id = generateUUID();
+                            }
+                            return zone;
+                        });
+                        redraw(index);
+                    })
+                    .catch(error => console.error(`Error loading zones for camera ${index}:`, error));
+            });
+        }
+
+        function startStatsUpdates() {
+            setInterval(() => {
+                fetch(`/get_multi_stats/${cameraIdsString}`)
+                    .then(response => response.json())
+                    .then(stats => {
+                        cameraIds.forEach((camId, index) => {
+                            const camStats = stats[camId];
+                            if (camStats) {
+                                updateStatsDisplay(index + 1, camStats);
+                            }
+                        });
+                    })
+                    .catch(error => console.error('Error fetching stats:', error));
+            }, 2000);
+        }
+
+        function updateStatsDisplay(cameraNumber, stats) {
+            const statsContainer = document.getElementById(`stats-content${cameraNumber}`);
+            const vehicleCounts = stats.vehicle_counts || {};
+
+            let html = '<div class="stat-item">';
+            html += `<div class="stat-label">Processing Time:</div>`;
+            html += `<div class="stat-value">${stats.processing_time || 0} ms</div>`;
+            html += '</div>';
+
+            html += '<div class="stat-item">';
+            html += `<div class="stat-label">FPS:</div>`;
+            html += `<div class="stat-value">${stats.fps || 0}</div>`;
+            html += '</div>';
+
+            for (const [vehicle, count] of Object.entries(vehicleCounts)) {
+                html += '<div class="stat-item">';
+                html += `<div class="stat-label">${vehicle.charAt(0).toUpperCase() + vehicle.slice(1)}:</div>`;
+                html += `<div class="stat-value">${count}</div>`;
+                html += '</div>';
+            }
+
+            statsContainer.innerHTML = html;
+        }
+
+        function showInstructions() {
+            document.getElementById('instructionsModal').style.display = 'block';
+        }
+
+        function hideInstructions() {
+            document.getElementById('instructionsModal').style.display = 'none';
+        }
+
+        // Initialize when DOM is ready - set video src which will trigger onload
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('DOM loaded, initializing video');
+            video.src = `/multi_video_feed/${cameraIdsString}?_=${new Date().getTime()}`;
+        });
+
+        // Handle window resize for scaling
+        window.addEventListener('resize', applyScale);
+
+        // Fallback if video src is already set
+        if (video && video.src) {
+            console.log('Video source already set');
+        }
+    </script>
+</body>
+
+</html>

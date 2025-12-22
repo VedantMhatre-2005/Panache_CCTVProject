@@ -30,6 +30,30 @@
             <div class="cameras-section">
                 <h2>Your Camera Streams</h2>
                 {% if cameras %}
+                <div class="multi-camera-controls">
+                    <div class="control-row">
+                        <label for="numScreens">Number of Screens:</label>
+                        <select id="numScreens">
+                            <option value="1">1 Screen</option>
+                            <option value="2">2 Screens</option>
+                            <option value="3">3 Screens</option>
+                            <option value="4">4 Screens</option>
+                            <option value="6">6 Screens</option>
+                            <option value="9">9 Screens</option>
+                            <option value="12">12 Screens</option>
+                        </select>
+                    </div>
+                    <div class="control-row">
+                        <label>Selected Cameras:</label>
+                        <div id="selectedCameras" class="selected-cameras">
+                            <span class="no-selection">No cameras selected</span>
+                        </div>
+                    </div>
+                    <button id="viewMultiBtn" class="multi-view-btn" disabled>
+                        🎥 View Multi Camera Stream (GPU Optimized)
+                    </button>
+                </div>
+
                 <div class="dual-stream-button-container">
                     {% if cameras|length >= 2 %}
                     <a href="/dual_stream/{{ cameras[0].id }}/{{ cameras[1].id }}">
@@ -41,8 +65,11 @@
                 </div>
                 <div class="camera-grid">
                     {% for camera in cameras %}
-                    <div class="camera-card">
-                        <h3>Camera {{ loop.index }}</h3>
+                    <div class="camera-card" data-camera-id="{{ camera.id }}">
+                        <div class="camera-header">
+                            <h3>Camera {{ loop.index }}</h3>
+                            <input type="checkbox" class="camera-checkbox" value="{{ camera.id }}">
+                        </div>
                         <p>{{ camera.rtsp_url }}</p>
                         <div class="camera-actions">
                             <a href="/stream/{{ camera.id }}">
@@ -64,6 +91,99 @@
             </div>
         </div>
     </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const numScreensSelect = document.getElementById('numScreens');
+            const selectedCamerasDiv = document.getElementById('selectedCameras');
+            const viewMultiBtn = document.getElementById('viewMultiBtn');
+            const cameraCheckboxes = document.querySelectorAll('.camera-checkbox');
+            const cameraCards = document.querySelectorAll('.camera-card');
+
+            let selectedCameras = [];
+
+            // Handle camera selection
+            cameraCheckboxes.forEach(checkbox => {
+                checkbox.addEventListener('change', function() {
+                    const cameraId = this.value;
+                    const cameraCard = this.closest('.camera-card');
+
+                    if (this.checked) {
+                        if (selectedCameras.length < parseInt(numScreensSelect.value)) {
+                            selectedCameras.push(cameraId);
+                            cameraCard.classList.add('selected');
+                        } else {
+                            this.checked = false;
+                            alert(`You can only select up to ${numScreensSelect.value} cameras.`);
+                        }
+                    } else {
+                        selectedCameras = selectedCameras.filter(id => id !== cameraId);
+                        cameraCard.classList.remove('selected');
+                    }
+
+                    updateSelectedCamerasDisplay();
+                    updateViewButton();
+                });
+            });
+
+            // Handle number of screens change
+            numScreensSelect.addEventListener('change', function() {
+                const maxScreens = parseInt(this.value);
+
+                // Uncheck excess cameras
+                while (selectedCameras.length > maxScreens) {
+                    const excessCameraId = selectedCameras.pop();
+                    const checkbox = document.querySelector(`.camera-checkbox[value="${excessCameraId}"]`);
+                    if (checkbox) {
+                        checkbox.checked = false;
+                        checkbox.closest('.camera-card').classList.remove('selected');
+                    }
+                }
+
+                updateSelectedCamerasDisplay();
+                updateViewButton();
+            });
+
+            // Handle view multi button click
+            viewMultiBtn.addEventListener('click', function() {
+                if (selectedCameras.length > 0) {
+                    const cameraIdsString = selectedCameras.join(',');
+                    window.location.href = `/multi_stream/${cameraIdsString}`;
+                }
+            });
+
+            function updateSelectedCamerasDisplay() {
+                if (selectedCameras.length === 0) {
+                    selectedCamerasDiv.innerHTML = '<span class="no-selection">No cameras selected</span>';
+                } else {
+                    selectedCamerasDiv.innerHTML = selectedCameras.map((id, index) =>
+                        `<span class="selected-camera">Camera ${getCameraNumber(id)} (ID: ${id})</span>`
+                    ).join(', ');
+                }
+            }
+
+            function updateViewButton() {
+                const numScreens = parseInt(numScreensSelect.value);
+                viewMultiBtn.disabled = selectedCameras.length === 0 || selectedCameras.length > numScreens;
+
+                if (selectedCameras.length > 0 && selectedCameras.length <= numScreens) {
+                    viewMultiBtn.textContent = `🎥 View ${selectedCameras.length} Camera${selectedCameras.length > 1 ? 's' : ''} (GPU Optimized)`;
+                } else {
+                    viewMultiBtn.textContent = '🎥 View Multi Camera Stream (GPU Optimized)';
+                }
+            }
+
+            function getCameraNumber(cameraId) {
+                const cameraCards = document.querySelectorAll('.camera-card');
+                for (let i = 0; i < cameraCards.length; i++) {
+                    if (cameraCards[i].dataset.cameraId === cameraId) {
+                        return i + 1;
+                    }
+                }
+                return '?';
+            }
+        });
+    </script>
 </body>
 
 </html>

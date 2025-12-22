@@ -11,19 +11,130 @@ srtAddress: :8890
 paths:
   camera1:
     runOnInit: >
-      C:/Users/vedan/Downloads/Panache_CCTVProject/Vehicle-Analytics-RTSP-main/Vehicle-Analytics-RTSP-main/test_server/ffmpeg.exe
+      "D:/Application exe files/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe"
       -re
       -stream_loop -1
-      -i C:/Users/vedan/Downloads/Panache_CCTVProject/Vehicle-Analytics-RTSP-main/Vehicle-Analytics-RTSP-main/test_server/test1_optimized_360p_blur1_crf30_fps10.mp4
+      -i "C:/Users/Acer/Downloads/test1_optimized_360p_blur1_crf30_fps10.mp4"
       -c copy
       -f rtsp
       rtsp://localhost:8554/camera1
+
   camera2:
     runOnInit: >
-      C:/Users/vedan/Downloads/Panache_CCTVProject/Vehicle-Analytics-RTSP-main/Vehicle-Analytics-RTSP-main/test_server/ffmpeg.exe
+      "D:/Application exe files/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe"
       -re
       -stream_loop -1
-      -i C:/Users/vedan/Downloads/Panache_CCTVProject/Vehicle-Analytics-RTSP-main/Vehicle-Analytics-RTSP-main/test_server/test2_optimized_360p_blur1_crf30_fps10.mp4
+      -i "C:/Users/Acer/Downloads/test1_optimized_360p_blur1_crf30_fps10 - Copy (5).mp4"
       -c copy
       -f rtsp
       rtsp://localhost:8554/camera2
+
+  camera3:
+    runOnInit: >
+      "D:/Application exe files/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe"
+      -re
+      -stream_loop -1
+      -i "C:/Users/Acer/Downloads/test1_optimized_360p_blur1_crf30_fps10 - Copy.mp4"
+      -c copy
+      -f rtsp
+      rtsp://localhost:8554/camera3
+
+  camera4:
+    runOnInit: >
+      "D:/Application exe files/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe"
+      -re
+      -stream_loop -1
+      -i "C:/Users/Acer/Downloads/test1_optimized_360p_blur1_crf30_fps10 - Copy (2).mp4"
+      -c copy
+      -f rtsp
+      rtsp://localhost:8554/camera4
+
+  camera5:
+    runOnInit: >
+      "D:/Application exe files/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe"
+      -re
+      -stream_loop -1
+      -i "C:/Users/Acer/Downloads/test1_optimized_360p_blur1_crf30_fps10 - Copy (3).mp4"
+      -c copy
+      -f rtsp
+      rtsp://localhost:8554/camera5
+
+  camera6:
+    runOnInit: >
+      "D:/Application exe files/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe"
+      -re
+      -stream_loop -1
+      -i "C:/Users/Acer/Downloads/test1_optimized_360p_blur1_crf30_fps10 - Copy (4).mp4"
+      -c copy
+      -f rtsp
+      rtsp://localhost:8554/camera6
+
+  camera8:
+    runOnInit: >
+      "D:/Application exe files/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe"
+      -re
+      -stream_loop -1
+      -i "C:/Users/Acer/Downloads/test1_optimized_360p_blur1_crf30_fps10 - Copy (5).mp4"
+      -c copy
+      -f rtsp
+      rtsp://localhost:8554/camera8
+
+  camera9:
+    runOnInit: >
+      "D:/Application exe files/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe"
+      -re
+      -stream_loop -1
+      -i "C:/Users/Acer/Downloads/test1_optimized_360p_blur1_crf30_fps10 - Copy (6).mp4"
+      -c copy
+      -f rtsp
+      rtsp://localhost:8554/camera9
+
+  camera10:
+    runOnInit: >
+      "D:/Application exe files/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe"
+      -re
+      -stream_loop -1
+      -i "C:/Users/Acer/Downloads/test1_optimized_360p_blur1_crf30_fps10 - Copy (7).mp4"
+      -c copy
+      -f rtsp
+      rtsp://localhost:8554/camera10
+
+  camera11:
+    runOnInit: >
+      "D:/Application exe files/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe"
+      -re
+      -stream_loop -1
+      -i "C:/Users/Acer/Downloads/test1_optimized_360p_blur1_crf30_fps10 - Copy (8).mp4"
+      -c copy
+      -f rtsp
+      rtsp://localhost:8554/camera11
+
+  camera12:
+    runOnInit: >
+      "D:/Application exe files/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe"
+      -re
+      -stream_loop -1
+      -i "C:/Users/Acer/Downloads/test1_optimized_360p_blur1_crf30_fps10 - Copy (9).mp4"
+      -c copy
+      -f rtsp
+      rtsp://localhost:8554/camera12
+
+  camera13:
+    runOnInit: >
+      "D:/Application exe files/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe"
+      -re
+      -stream_loop -1
+      -i "C:/Users/Acer/Downloads/test1_optimized_360p_blur1_crf30_fps10 - Copy (10).mp4"
+      -c copy
+      -f rtsp
+      rtsp://localhost:8554/camera13
+
+  camera14:
+    runOnInit: >
+      "D:/Application exe files/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe"
+      -re
+      -stream_loop -1
+      -i "C:/Users/Acer/Downloads/test1_optimized_360p_blur1_crf30_fps10 - Copy (11).mp4"
+      -c copy
+      -f rtsp
+      rtsp://localhost:8554/camera14

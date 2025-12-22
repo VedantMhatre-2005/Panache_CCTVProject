@@ -23,7 +23,7 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def find_ffmpeg():
     candidates = [
         os.path.join(PROJECT_ROOT, "test_server", "ffmpeg.exe"),
-        r"C:/Users/vedan/Downloads/Panache_CCTVProject/ffmpeg-8.0.1-essentials_build/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe",
+        r"D:/Application exe files/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe",
         "ffmpeg",
     ]
     for c in candidates:

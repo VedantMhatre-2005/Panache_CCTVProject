@@ -10,11 +10,28 @@ import time
 import subprocess
 import threading
 
+# Check CUDA availability
 try:
     import torch
     CUDA_AVAILABLE = torch.cuda.is_available()
-except:
+    if CUDA_AVAILABLE:
+        DEVICE = 0  # Use first GPU
+        DEVICE_NAME = torch.cuda.get_device_name(0)
+        # Let cuDNN pick optimal algorithms for current shapes
+        try:
+            torch.backends.cudnn.benchmark = True
+        except Exception:
+            pass
+        print(f"✓ CUDA Available: {DEVICE_NAME}")
+    else:
+        DEVICE = 'cpu'
+        DEVICE_NAME = "CPU"
+        print("⚠ CUDA not available. Using CPU (slower inference)")
+except Exception as e:
     CUDA_AVAILABLE = False
+    DEVICE = 'cpu'
+    DEVICE_NAME = "CPU"
+    print(f"⚠ Error checking CUDA: {e}. Using CPU")
 
 class VideoCamera:
     """
@@ -56,6 +73,9 @@ class VideoCamera:
             self.is_connected = True
 
         self.model = YOLO('yolov8n.pt')
+        self.model.fuse()  # Fuse model layers for speed
+        self.device = DEVICE
+        self.device_name = DEVICE_NAME
         self.zones_file = f'data/zones_{cam_id}.json'
         self.stats_file = f'data/stats_{cam_id}.json'
         os.makedirs('data', exist_ok=True)
@@ -76,7 +96,7 @@ class VideoCamera:
             print(f"Attempting to start FFmpeg subprocess for camera {self.cam_id} at {self.rtsp_url}")
             try:
                 command = [
-                    r"C:/Users/vedan/Downloads/Panache_CCTVProject/ffmpeg-8.0.1-essentials_build/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe",
+                    r"D:/Application exe files/ffmpeg-8.0.1-essentials_build/bin/ffmpeg.exe",
                     '-rtsp_transport', 'tcp',
                     '-i', self.rtsp_url,
                     '-vf', 'fps=10,scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2',
@@ -207,7 +227,7 @@ class VideoCamera:
 
             try:
                 desired_class_ids = list(self.vehicle_class_ids.keys())
-                results = self.model.predict(source=frame, conf=0.5, verbose=False, classes=desired_class_ids)
+                results = self.model.predict(source=frame, conf=0.5, verbose=False, classes=desired_class_ids, device=self.device, half=CUDA_AVAILABLE, imgsz=256, max_det=20)
 
                 total_vehicles = 0
                 vehicle_type_counts = {}
