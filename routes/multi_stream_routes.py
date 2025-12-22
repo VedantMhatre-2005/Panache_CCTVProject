@@ -31,13 +31,16 @@ def multi_stream_page():
     if not selected_cam_ids:
         return "No valid cameras selected", 400
     
-    # Create camera configs list
+    # Create camera configs list with friendly names
     camera_configs = []
-    for cam_id in selected_cam_ids:
+    camera_names_map = {}  # Map cam_id to friendly name
+    for idx, cam_id in enumerate(selected_cam_ids):
+        friendly_name = f"Camera {idx + 1}"
         camera_configs.append({
             'id': cam_id,
             'rtsp_url': user_cameras_config[cam_id]['rtsp_url']
         })
+        camera_names_map[cam_id] = friendly_name
     
     # Create unique key for this camera combination
     multi_key = '_'.join(sorted(selected_cam_ids))
@@ -49,7 +52,8 @@ def multi_stream_page():
     
     return render_template('multi_stream.html', 
                          camera_ids=','.join(selected_cam_ids),
-                         num_cameras=len(selected_cam_ids))
+                         num_cameras=len(selected_cam_ids),
+                         camera_names_json=json.dumps(camera_names_map))
 
 
 @multi_stream_bp.route('/multi_video_feed')

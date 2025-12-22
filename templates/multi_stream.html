@@ -148,6 +148,7 @@
         // Get camera IDs from server
         const cameraIds = '{{ camera_ids }}'.split(',').map(id => id.trim());
         const numCameras = parseInt('{{ num_cameras }}', 10);
+        const cameraNames = {{ camera_names_json | safe }};
 
         // State management
         let currentEnlargedCamera = null;
@@ -194,14 +195,16 @@
                 tile.className = 'camera-tile';
                 tile.setAttribute('data-cam-id', camId);
 
+                const cameraName = cameraNames[camId] || `Camera ${index + 1}`;
+
                 tile.innerHTML = `
                     <div class="tile-container">
                         <img id="video-${camId}" 
                              src="/multi_camera_feed/${camId}" 
-                             alt="${camId}" 
+                             alt="${cameraName}" 
                              class="camera-video">
                         <canvas id="canvas-${camId}" class="camera-canvas"></canvas>
-                        <div class="camera-label">${camId}</div>
+                        <div class="camera-label">${cameraName}</div>
                         <div class="tile-overlay" onclick="enlargeCamera('${camId}')">
                             <i class="fa-solid fa-expand"></i> Click to Enlarge
                         </div>
@@ -240,7 +243,8 @@
             // Set enlarged video source
             const enlargedVideo = document.getElementById('enlargedVideo');
             enlargedVideo.src = `/multi_camera_feed/${camId}?enlarged=true`;
-            document.getElementById('enlargedLabel').textContent = `Camera: ${camId}`;
+            const cameraName = cameraNames[camId] || camId;
+            document.getElementById('enlargedLabel').textContent = cameraName;
 
             // Setup canvas
             enlargedVideo.onload = () => {
@@ -644,15 +648,17 @@
 
         // Build HTML for camera statistics
         function buildCameraStatsHtml(camId, stats) {
+            const cameraName = cameraNames[camId] || camId;
+
             if (!stats || Object.keys(stats).length === 0) {
                 return `<div class="camera-stat-card">
-                    <h4>📹 ${camId}</h4>
+                    <h4>📹 ${cameraName}</h4>
                     <p class="no-data">No detections yet</p>
                 </div>`;
             }
 
             let html = `<div class="camera-stat-card">
-                <h4>📹 ${camId}</h4>
+                <h4>📹 ${cameraName}</h4>
                 <div class="stat-row">
                     <span class="stat-label">Total Vehicles:</span>
                     <span class="stat-value">${stats.total_vehicles || 0}</span>
