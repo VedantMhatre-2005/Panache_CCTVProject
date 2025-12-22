@@ -50,7 +50,7 @@
                         </div>
                     </div>
                     <button id="viewMultiBtn" class="multi-view-btn" disabled>
-                        🎥 View Multi Camera Stream (GPU Optimized)
+                         View Multi Camera Stream (GPU Optimized)
                     </button>
                 </div>
 
@@ -58,7 +58,7 @@
                     {% if cameras|length >= 2 %}
                     <a href="/dual_stream/{{ cameras[0].id }}/{{ cameras[1].id }}">
                         <button type="button" class="dual-stream-btn">
-                            🎥🎥 View First Two Cameras Side-by-Side (Optimized Multi-threading)
+                             View First Two Cameras Side-by-Side (Optimized Multi-threading)
                         </button>
                     </a>
                     {% endif %}
@@ -167,9 +167,9 @@
                 viewMultiBtn.disabled = selectedCameras.length === 0 || selectedCameras.length > numScreens;
 
                 if (selectedCameras.length > 0 && selectedCameras.length <= numScreens) {
-                    viewMultiBtn.textContent = `🎥 View ${selectedCameras.length} Camera${selectedCameras.length > 1 ? 's' : ''} (GPU Optimized)`;
+                    viewMultiBtn.textContent = ` View ${selectedCameras.length} Camera${selectedCameras.length > 1 ? 's' : ''} (GPU Optimized)`;
                 } else {
-                    viewMultiBtn.textContent = '🎥 View Multi Camera Stream (GPU Optimized)';
+                    viewMultiBtn.textContent = ' View Multi Camera Stream (GPU Optimized)';
                 }
             }
 
