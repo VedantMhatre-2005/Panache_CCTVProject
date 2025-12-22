@@ -167,7 +167,8 @@ class OptimizedMultiVideoCamera:
         self.total_vehicles = {cam_id: 0 for cam_id in self.cam_ids}
         self.vehicle_type_totals = {cam_id: {} for cam_id in self.cam_ids}
         self.zone_vehicle_totals = {cam_id: {} for cam_id in self.cam_ids}
-        self.tracked_detections = {cam_id: set() for cam_id in self.cam_ids}  # Track unique detections
+        self.tracked_detections = {cam_id: {} for cam_id in self.cam_ids}  # Track vehicles by their position to avoid double counting
+        self.detection_timeout = 30  # Frames before forgetting a detection
 
         # Vehicle class IDs
         self.vehicle_class_ids = {
@@ -373,23 +374,38 @@ class OptimizedMultiVideoCamera:
                             zone_idx = check_point_in_zones((center_x, center_y), polygons_only)
 
                             if zone_idx != -1:
-                                # Count vehicle in this frame
+                                # Create unique detection ID based on position and class
+                                # Round to nearest 10 pixels to handle slight movement variations
+                                detection_id = f"{int(center_x/10)*10}_{int(center_y/10)*10}_{vehicle_type}_{zone_idx}"
+                                
+                                # Only count if this detection is new or hasn't been seen in a while
+                                if detection_id not in self.tracked_detections[cam_id]:
+                                    # This is a new vehicle detection
+                                    self.tracked_detections[cam_id][detection_id] = {
+                                        'type': vehicle_type,
+                                        'zone': zone_idx,
+                                        'frame_count': 0
+                                    }
+                                    
+                                    # Increment counters ONLY for new detections
+                                    self.total_vehicles[cam_id] = self.total_vehicles.get(cam_id, 0) + 1
+                                    self.vehicle_type_totals[cam_id][vehicle_type] = \
+                                        self.vehicle_type_totals[cam_id].get(vehicle_type, 0) + 1
+                                    
+                                    # Track zone totals
+                                    if zone_idx < len(zones):
+                                        zone_name = zones[zone_idx].get('name', f'Zone {zone_idx}')
+                                        if zone_name not in self.zone_vehicle_totals[cam_id]:
+                                            self.zone_vehicle_totals[cam_id][zone_name] = 0
+                                        self.zone_vehicle_totals[cam_id][zone_name] += 1
+                                
+                                # Update frame count for existing detection
+                                if detection_id in self.tracked_detections[cam_id]:
+                                    self.tracked_detections[cam_id][detection_id]['frame_count'] += 1
+                                
+                                # Count in current frame stats for display
                                 vehicle_counts[vehicle_type] = vehicle_counts.get(vehicle_type, 0) + 1
-                                
-                                # Track total vehicles (cumulative)
-                                self.total_vehicles[cam_id] = self.total_vehicles.get(cam_id, 0) + 1
-                                
-                                # Track vehicle type totals
-                                self.vehicle_type_totals[cam_id][vehicle_type] = \
-                                    self.vehicle_type_totals[cam_id].get(vehicle_type, 0) + 1
-                                
-                                # Track zone totals
-                                if zone_idx < len(zones):
-                                    zone_name = zones[zone_idx].get('name', f'Zone {zone_idx}')
-                                    if zone_name not in self.zone_vehicle_totals[cam_id]:
-                                        self.zone_vehicle_totals[cam_id][zone_name] = 0
-                                    self.zone_vehicle_totals[cam_id][zone_name] += 1
-                                    zone_detection_count[zone_idx] += 1
+                                zone_detection_count[zone_idx] += 1
 
                                 # Draw bounding box if enabled
                                 if self.annotate_bboxes:
@@ -416,6 +432,16 @@ class OptimizedMultiVideoCamera:
 
                 # Calculate FPS
                 fps = 1000 / self.proc_time_avg[cam_id] if self.proc_time_avg[cam_id] > 0 else 0
+
+                # Clean up old tracked detections (forget vehicles that haven't been seen for too long)
+                detections_to_remove = []
+                for detection_id, data in self.tracked_detections[cam_id].items():
+                    data['frame_count'] += 1
+                    if data['frame_count'] > self.detection_timeout:
+                        detections_to_remove.append(detection_id)
+                
+                for detection_id in detections_to_remove:
+                    del self.tracked_detections[cam_id][detection_id]
 
                 # Prepare stats
                 stats = {
