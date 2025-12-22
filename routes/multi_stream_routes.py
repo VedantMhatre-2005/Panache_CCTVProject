@@ -90,6 +90,39 @@ def multi_video_feed():
                     mimetype='multipart/x-mixed-replace; boundary=frame')
 
 
+@multi_stream_bp.route('/multi_camera_feed/<cam_id>')
+def multi_camera_feed(cam_id):
+    """
+    Provides individual camera feed for multi-view display.
+    This allows each camera to be displayed separately in the grid
+    with zones and detections already rendered on the backend.
+    
+    Args:
+        cam_id: Camera ID
+        
+    Returns:
+        Video stream with zones and detections rendered
+    """
+    if not session.get('logged_in'):
+        return "Unauthorized", 401
+
+    username = session['username']
+    user_cameras_config = get_user_cameras(username)
+    
+    if cam_id not in user_cameras_config:
+        return "Unauthorized", 401
+    
+    # Find the multi-camera manager that contains this camera
+    for multi_key, manager in active_multi_cameras.items():
+        if cam_id in multi_key.split('_'):
+            # Return individual camera feed with zones rendered
+            return Response(manager.generate_individual(cam_id),
+                          mimetype='multipart/x-mixed-replace; boundary=frame')
+    
+    # If no active manager found, return error
+    return "Camera stream not active. Please start multi-view first.", 400
+
+
 @multi_stream_bp.route('/get_multi_stats/<cam_id>')
 def get_multi_stats(cam_id):
     """

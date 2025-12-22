@@ -105,6 +105,10 @@ class MultiCameraManager:
         self.conf_threshold = 0.5
         self.yolo_imgsz = 320  # Small for multi-camera efficiency
         
+        # Annotation flags - enable zone rendering for multi-view
+        self.annotate_bboxes = True  # Draw detection boxes
+        self.annotate_zones = True   # Draw zone polygons
+        
         print(f"⚙️  Config: {self.frame_width}x{self.frame_height} @ {self.target_fps} FPS per camera")
 
     def _calculate_grid_layout(self):
@@ -403,6 +407,74 @@ class MultiCameraManager:
         # Stack rows vertically
         grid = np.vstack(rows)
         return grid
+    
+    def generate_individual(self, cam_id):
+        """Generate individual camera stream with zones and detections rendered."""
+        last_frame = None
+        
+        while True:
+            try:
+                # Get latest processed frame for this camera
+                if cam_id in self.result_queues:
+                    try:
+                        last_frame = self.result_queues[cam_id].get_nowait()
+                    except queue.Empty:
+                        pass
+                
+                if last_frame is not None:
+                    # Draw zones on the frame
+                    annotated_frame = self._draw_zones_on_frame(last_frame.copy(), cam_id)
+                    
+                    # Encode to JPEG
+                    _, jpeg = cv2.imencode('.jpg', annotated_frame, [cv2.IMWRITE_JPEG_QUALITY, 70])
+                    yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n' + jpeg.tobytes() + b'\r\n')
+                else:
+                    time.sleep(0.01)
+                    
+            except Exception as e:
+                print(f"Error in generate_individual for {cam_id}: {e}")
+                time.sleep(0.1)
+    
+    def _draw_zones_on_frame(self, frame, cam_id):
+        """Draw zone polygons on the frame."""
+        zones_file = f'data/zones_{cam_id}.json'
+        
+        try:
+            zones_data = load_zones(zones_file)
+        except:
+            return frame
+        
+        if not zones_data or not self.annotate_zones:
+            return frame
+        
+        overlay = frame.copy()
+        alpha = 0.2
+        
+        for zone in zones_data:
+            if isinstance(zone, dict) and 'points' in zone and isinstance(zone['points'], list):
+                poly = zone['points']
+                if not poly or len(poly) < 3:
+                    continue
+                
+                pts = np.array([(int(x), int(y)) for x, y in poly], np.int32)
+                pts = pts.reshape((-1, 1, 2))
+                
+                # Fill zone with semi-transparent color
+                cv2.fillPoly(overlay, [pts], (255, 255, 255))
+                # Draw zone border
+                cv2.polylines(frame, [pts], True, (255, 255, 255), 2)
+                
+                # Draw zone name
+                if 'name' in zone and zone['name']:
+                    # Calculate centroid
+                    centroid_x = int(sum(p[0] for p in poly) / len(poly))
+                    centroid_y = int(sum(p[1] for p in poly) / len(poly))
+                    cv2.putText(frame, zone['name'], (centroid_x - 20, centroid_y),
+                              cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 2)
+        
+        # Blend overlay with original frame
+        frame = cv2.addWeighted(overlay, alpha, frame, 1 - alpha, 0)
+        return frame
 
     def cleanup(self):
         """Clean up resources."""

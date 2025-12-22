@@ -1,4 +1,4 @@
-/* Multi-Camera Grid View - Professional Responsive CSS */
+/* Multi-Camera Grid View - Enhanced Professional CSS */
 
 * {
     margin: 0;
@@ -14,7 +14,7 @@ body {
 }
 
 .container {
-    max-width: 1400px;
+    max-width: 1600px;
     margin: 0 auto;
     padding: 20px;
 }
@@ -85,60 +85,212 @@ body {
     display: grid;
     grid-template-columns: 1fr 350px;
     gap: 20px;
+    min-height: 60vh;
 }
 
-/* Video Container */
-.video-container {
-    position: relative;
+/* Zone Controls (shown when camera enlarged) */
+.zone-controls {
+    background: rgba(255, 255, 255, 0.95);
+    padding: 15px 20px;
+    border-radius: 12px;
+    box-shadow: 0 5px 20px rgba(0, 0, 0, 0.2);
+    margin-bottom: 20px;
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+    grid-column: 1 / -1;
+}
+
+.zone-controls button {
+    padding: 10px 18px;
+    border: none;
+    border-radius: 8px;
+    background: #667eea;
+    color: white;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.zone-controls button:hover {
+    background: #5568d3;
+    transform: translateY(-2px);
+    box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+}
+
+.zone-controls .delete-btn {
+    background: #e74c3c;
+}
+
+.zone-controls .delete-btn:hover {
+    background: #c0392b;
+}
+
+.zone-controls .clear-btn {
+    background: #f39c12;
+}
+
+.zone-controls .clear-btn:hover {
+    background: #d68910;
+}
+
+.zone-controls .minimize-btn {
+    background: #2ecc71;
+    margin-left: auto;
+}
+
+.zone-controls .minimize-btn:hover {
+    background: #27ae60;
+}
+
+/* Camera Grid */
+.camera-grid {
     background: rgba(255, 255, 255, 0.95);
     border-radius: 15px;
     padding: 20px;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
-    overflow: hidden;
+    display: grid;
+    gap: 15px;
 }
 
-.grid-stream {
+/* Grid layouts for different camera counts */
+.camera-grid.grid-1 {
+    grid-template-columns: 1fr;
+}
+
+.camera-grid.grid-2 {
+    grid-template-columns: 1fr 1fr;
+}
+
+.camera-grid.grid-4 {
+    grid-template-columns: 1fr 1fr;
+}
+
+.camera-grid.grid-6 {
+    grid-template-columns: 1fr 1fr 1fr;
+}
+
+/* Camera Tile */
+.camera-tile {
+    position: relative;
+    background: #000;
+    border-radius: 12px;
+    overflow: hidden;
+    aspect-ratio: 16 / 9;
+    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+    transition: all 0.3s ease;
+}
+
+.camera-tile:hover {
+    transform: scale(1.02);
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.4);
+}
+
+.tile-container {
+    position: relative;
+    width: 100%;
+    height: 100%;
+}
+
+.camera-video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+}
+
+.camera-canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+.camera-label {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    background: rgba(0, 0, 0, 0.7);
+    color: white;
+    padding: 5px 12px;
+    border-radius: 6px;
+    font-size: 0.85em;
+    font-weight: 600;
+    z-index: 10;
+}
+
+.tile-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(102, 126, 234, 0);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-size: 1.2em;
+    font-weight: 600;
+    opacity: 0;
+    transition: all 0.3s ease;
+    cursor: pointer;
+    z-index: 5;
+}
+
+.camera-tile:hover .tile-overlay {
+    background: rgba(102, 126, 234, 0.8);
+    opacity: 1;
+}
+
+/* Enlarged View */
+.enlarged-view {
+    background: rgba(255, 255, 255, 0.95);
+    border-radius: 15px;
+    padding: 20px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+    grid-column: 1 / -1;
+}
+
+.enlarged-container {
+    position: relative;
+    max-width: 100%;
+    margin: 0 auto;
+}
+
+.enlarged-video {
     width: 100%;
     height: auto;
     border-radius: 10px;
-    display: block;
     box-shadow: 0 5px 20px rgba(0, 0, 0, 0.15);
+    display: block;
 }
 
-.stream-overlay {
+.enlarged-canvas {
     position: absolute;
-    top: 30px;
-    right: 30px;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
 }
 
-.stream-status {
-    background: rgba(46, 204, 113, 0.9);
+.enlarged-label {
+    position: absolute;
+    top: 15px;
+    left: 15px;
+    background: rgba(0, 0, 0, 0.7);
     color: white;
     padding: 8px 15px;
-    border-radius: 20px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
+    border-radius: 8px;
+    font-size: 1em;
     font-weight: 600;
-    font-size: 0.9em;
-    box-shadow: 0 3px 10px rgba(46, 204, 113, 0.3);
-}
-
-.status-indicator {
-    width: 10px;
-    height: 10px;
-    background: white;
-    border-radius: 50%;
-    animation: pulse 2s infinite;
-}
-
-@keyframes pulse {
-    0%, 100% {
-        opacity: 1;
-    }
-    50% {
-        opacity: 0.5;
-    }
 }
 
 /* Info Panel */
@@ -147,6 +299,9 @@ body {
     border-radius: 15px;
     padding: 25px;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+    grid-column: 2;
+    max-height: 80vh;
+    overflow-y: auto;
 }
 
 .info-panel h2 {
@@ -225,6 +380,100 @@ body {
     margin-right: 8px;
 }
 
+/* Camera Statistics */
+.camera-stats {
+    background: #f8f9fa;
+    padding: 15px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+    max-height: 400px;
+    overflow-y: auto;
+}
+
+.camera-stats h3 {
+    color: #667eea;
+    margin-bottom: 15px;
+    font-size: 1.1em;
+}
+
+.stats-content {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+.camera-stat-card {
+    background: white;
+    padding: 12px 15px;
+    border-radius: 8px;
+    border-left: 4px solid #667eea;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
+}
+
+.camera-stat-card h4 {
+    color: #333;
+    margin: 0 0 10px 0;
+    font-size: 1em;
+}
+
+.stat-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 0;
+    border-bottom: 1px solid #eee;
+    margin-bottom: 8px;
+}
+
+.stat-label {
+    font-weight: 600;
+    color: #555;
+}
+
+.stat-value {
+    font-weight: 700;
+    color: #667eea;
+    font-size: 1.1em;
+}
+
+.stat-section {
+    margin-top: 10px;
+}
+
+.stat-section strong {
+    color: #333;
+    display: block;
+    margin-bottom: 5px;
+}
+
+.stat-section ul {
+    list-style: none;
+    padding-left: 10px;
+    margin: 5px 0;
+}
+
+.stat-section li {
+    padding: 3px 0;
+    color: #666;
+    font-size: 0.9em;
+}
+
+.zone-stat {
+    background: #f0f7ff;
+    padding: 8px;
+    border-radius: 4px;
+    border-left: 3px solid #2ecc71;
+}
+
+.zone-stat strong {
+    color: #2ecc71;
+}
+
+.no-data {
+    color: #999;
+    font-style: italic;
+    margin: 10px 0;
+}
+
 /* Footer */
 .footer {
     background: rgba(255, 255, 255, 0.95);
@@ -240,18 +489,111 @@ body {
     font-size: 0.9em;
 }
 
+/* Modals */
+.modal {
+    display: none;
+    position: fixed;
+    z-index: 1000;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(5px);
+}
+
+.modal-content {
+    background: white;
+    margin: 10% auto;
+    padding: 30px;
+    border-radius: 15px;
+    width: 90%;
+    max-width: 600px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+    animation: slideIn 0.3s ease;
+}
+
+@keyframes slideIn {
+    from {
+        transform: translateY(-50px);
+        opacity: 0;
+    }
+
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
+.close-button {
+    color: #aaa;
+    float: right;
+    font-size: 28px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: color 0.3s;
+}
+
+.close-button:hover {
+    color: #000;
+}
+
+.modal h2 {
+    color: #667eea;
+    margin-bottom: 20px;
+}
+
+.modal input[type="text"] {
+    width: 100%;
+    padding: 12px;
+    margin: 15px 0;
+    border: 2px solid #ddd;
+    border-radius: 8px;
+    font-size: 1em;
+}
+
+.modal button {
+    padding: 12px 25px;
+    background: #667eea;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: 600;
+    transition: all 0.3s ease;
+}
+
+.modal button:hover {
+    background: #5568d3;
+    transform: translateY(-2px);
+}
+
+/* Utility */
+.hidden {
+    display: none !important;
+}
+
 /* Responsive Design */
-@media (max-width: 1024px) {
+@media (max-width: 1200px) {
     .main-content {
         grid-template-columns: 1fr;
     }
 
     .info-panel {
-        order: 2;
+        grid-column: 1;
+        max-height: none;
     }
 
-    .video-container {
-        order: 1;
+    .zone-controls {
+        grid-column: 1;
+    }
+
+    .enlarged-view {
+        grid-column: 1;
+    }
+
+    .camera-grid.grid-6 {
+        grid-template-columns: 1fr 1fr;
     }
 }
 
@@ -279,6 +621,24 @@ body {
 
     .container {
         padding: 15px;
+    }
+
+    .camera-grid.grid-2,
+    .camera-grid.grid-4,
+    .camera-grid.grid-6 {
+        grid-template-columns: 1fr;
+    }
+
+    .zone-controls {
+        flex-direction: column;
+    }
+
+    .zone-controls button {
+        width: 100%;
+    }
+
+    .zone-controls .minimize-btn {
+        margin-left: 0;
     }
 }
 

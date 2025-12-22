@@ -5,6 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Multi-Camera Grid View</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
     <link rel="stylesheet" href="../static/css/multi_stream.css">
 </head>
 
@@ -22,19 +23,34 @@
         </header>
 
         <main class="main-content">
-            <!-- Multi-Camera Grid Stream -->
-            <div class="video-container">
-                <img src="/multi_video_feed?cams={{ camera_ids }}" alt="Multi-Camera Grid Feed" class="grid-stream"
-                    id="gridStream">
-                <div class="stream-overlay">
-                    <div class="stream-status">
-                        <span class="status-indicator"></span>
-                        <span class="status-text">Live</span>
-                    </div>
+            <!-- Zone Controls (shown when a camera is enlarged) -->
+            <div id="zoneControls" class="zone-controls hidden">
+                <button id="startDrawing" title="Start Drawing Zone"><i class="fa-solid fa-pencil"></i> Start
+                    Drawing</button>
+                <button id="editZones" title="Edit Zones"><i class="fa-solid fa-pen-to-square"></i> Edit Zones</button>
+                <button id="deleteZone" class="delete-btn" title="Delete Last Zone"><i
+                        class="fa-solid fa-trash-can"></i> Delete</button>
+                <button id="clearZones" class="clear-btn" title="Clear All Zones"><i class="fa-solid fa-broom"></i>
+                    Clear All</button>
+                <button id="minimizeCamera" class="minimize-btn" title="Back to Grid"><i
+                        class="fa-solid fa-compress"></i> Back to Grid</button>
+            </div>
+
+            <!-- Multi-Camera Grid -->
+            <div id="cameraGrid" class="camera-grid">
+                <!-- Camera tiles will be dynamically generated -->
+            </div>
+
+            <!-- Enlarged Camera View (hidden by default) -->
+            <div id="enlargedView" class="enlarged-view hidden">
+                <div class="enlarged-container">
+                    <img id="enlargedVideo" class="enlarged-video" alt="Enlarged Camera">
+                    <canvas id="enlargedCanvas" class="enlarged-canvas"></canvas>
+                    <div id="enlargedLabel" class="enlarged-label"></div>
                 </div>
             </div>
 
-            <!-- Camera Info Panel -->
+            <!-- Info Panel -->
             <div class="info-panel">
                 <h2>📊 System Information</h2>
                 <div class="info-grid">
@@ -52,15 +68,23 @@
                     </div>
                 </div>
 
+                <!-- Camera Statistics -->
+                <div id="cameraStats" class="camera-stats">
+                    <h3>📈 Detection Statistics</h3>
+                    <div id="statsContent" class="stats-content">
+                        Loading statistics...
+                    </div>
+                </div>
+
                 <!-- Instructions -->
                 <div class="instructions">
                     <h3>ℹ️ How to Use</h3>
                     <ul>
-                        <li>✓ All selected cameras are displayed in a responsive grid</li>
-                        <li>✓ Vehicle detection is running on all streams</li>
-                        <li>✓ Green boxes indicate detected vehicles</li>
-                        <li>✓ Detection stats are saved per camera</li>
-                        <li>ℹ To edit zones, go back to individual camera view</li>
+                        <li>✓ All cameras displayed in responsive grid</li>
+                        <li>✓ Click any camera to enlarge for zone creation</li>
+                        <li>✓ Zones and detections visible on all cameras</li>
+                        <li>✓ Detection continues while viewing grid</li>
+                        <li>✓ Click "Back to Grid" to return to multi-view</li>
                     </ul>
                 </div>
 
@@ -68,10 +92,9 @@
                 <div class="tips">
                     <h3>⚡ Performance Tips</h3>
                     <ul>
-                        <li>Close other applications for better performance</li>
                         <li>3-4 cameras recommended for smooth operation</li>
-                        <li>Lower resolution used automatically for 4+ cameras</li>
                         <li>GPU acceleration improves speed significantly</li>
+                        <li>Zones are processed in real-time on all cameras</li>
                     </ul>
                 </div>
             </div>
@@ -82,22 +105,618 @@
         </footer>
     </div>
 
-    <script>
-        // Auto-reload on connection loss
-        const gridStream = document.getElementById('gridStream');
+    <!-- Help Modal -->
+    <div id="helpModal" class="modal">
+        <div class="modal-content">
+            <span class="close-button" id="closeHelpBtn">&times;</span>
+            <h2>How to Use Multi-Camera View</h2>
+            <div class="instructions-content">
+                <section>
+                    <h3>Creating Zones:</h3>
+                    <ul>
+                        <li>Click on any camera in the grid to enlarge it</li>
+                        <li>Click "Start Drawing" to begin creating a zone</li>
+                        <li>Click points on the video to create polygon vertices</li>
+                        <li>Press Enter to complete the zone</li>
+                        <li>Click "Back to Grid" to return to multi-view</li>
+                    </ul>
+                </section>
+                <section>
+                    <h3>Editing Zones:</h3>
+                    <ul>
+                        <li>Enlarge a camera with existing zones</li>
+                        <li>Click "Edit Zones" to enter edit mode</li>
+                        <li>Click and drag vertices to reshape zones</li>
+                        <li>Click "Stop Editing" when done</li>
+                    </ul>
+                </section>
+            </div>
+        </div>
+    </div>
 
-        gridStream.onerror = function () {
-            console.log('Stream error, attempting reload...');
-            setTimeout(() => {
-                gridStream.src = gridStream.src;
-            }, 2000);
+    <!-- Rename Zone Modal -->
+    <div id="renameModal" class="modal">
+        <div class="modal-content">
+            <span class="close-button">&times;</span>
+            <h2>Rename Zone</h2>
+            <input type="text" id="newZoneNameInput" placeholder="Enter new zone name">
+            <button id="saveRenameBtn">Save</button>
+        </div>
+    </div>
+
+    <script>
+        // Get camera IDs from server
+        const cameraIds = '{{ camera_ids }}'.split(',').map(id => id.trim());
+        const numCameras = parseInt('{{ num_cameras }}', 10);
+
+        // State management
+        let currentEnlargedCamera = null;
+        let cameraStates = {};
+        let statsIntervals = {};
+
+        // Initialize camera states
+        cameraIds.forEach(camId => {
+            cameraStates[camId] = {
+                drawing: false,
+                editing: false,
+                currentPoints: [],
+                zones: [],
+                isDraggingPoint: false,
+                draggedZoneIndex: null,
+                draggedPointIndex: null
+            };
+        });
+
+        // Generate UUID for zones
+        function generateUUID() {
+            return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+                var r = Math.random() * 16 | 0, v = c == 'x' ? r : (r & 0x3 | 0x8);
+                return v.toString(16);
+            });
+        }
+
+        // Initialize grid with camera tiles
+        function initializeGrid() {
+            const grid = document.getElementById('cameraGrid');
+            grid.innerHTML = '';
+
+            // Determine grid layout
+            let gridClass = 'grid-1';
+            if (numCameras === 2) gridClass = 'grid-2';
+            else if (numCameras === 3 || numCameras === 4) gridClass = 'grid-4';
+            else if (numCameras === 5 || numCameras === 6) gridClass = 'grid-6';
+
+            grid.className = `camera-grid ${gridClass}`;
+
+            // Create tiles for each camera
+            cameraIds.forEach((camId, index) => {
+                const tile = document.createElement('div');
+                tile.className = 'camera-tile';
+                tile.setAttribute('data-cam-id', camId);
+
+                tile.innerHTML = `
+                    <div class="tile-container">
+                        <img id="video-${camId}" 
+                             src="/multi_camera_feed/${camId}" 
+                             alt="${camId}" 
+                             class="camera-video">
+                        <canvas id="canvas-${camId}" class="camera-canvas"></canvas>
+                        <div class="camera-label">${camId}</div>
+                        <div class="tile-overlay" onclick="enlargeCamera('${camId}')">
+                            <i class="fa-solid fa-expand"></i> Click to Enlarge
+                        </div>
+                    </div>
+                `;
+
+                grid.appendChild(tile);
+
+                // Load zones for this camera
+                loadZones(camId);
+
+                // Start stats polling
+                startStatsPolling(camId);
+
+                // Wait for video to load then draw zones
+                const video = document.getElementById(`video-${camId}`);
+                video.onload = () => {
+                    resizeCanvas(camId);
+                    redrawZones(camId);
+                };
+            });
+        }
+
+        // Enlarge camera for zone creation
+        window.enlargeCamera = function (camId) {
+            currentEnlargedCamera = camId;
+
+            // Hide grid and info panel
+            document.getElementById('cameraGrid').classList.add('hidden');
+            document.querySelector('.info-panel').classList.add('hidden');
+
+            // Show enlarged view and controls
+            document.getElementById('enlargedView').classList.remove('hidden');
+            document.getElementById('zoneControls').classList.remove('hidden');
+
+            // Set enlarged video source
+            const enlargedVideo = document.getElementById('enlargedVideo');
+            enlargedVideo.src = `/multi_camera_feed/${camId}?enlarged=true`;
+            document.getElementById('enlargedLabel').textContent = `Camera: ${camId}`;
+
+            // Setup canvas
+            enlargedVideo.onload = () => {
+                resizeEnlargedCanvas();
+                redrawEnlargedZones();
+            };
         };
 
-        // Status indicator animation
-        const statusIndicator = document.querySelector('.status-indicator');
-        setInterval(() => {
-            statusIndicator.classList.toggle('pulse');
-        }, 1000);
+        // Minimize back to grid
+        document.getElementById('minimizeCamera').onclick = () => {
+            // Reset drawing/editing states
+            if (currentEnlargedCamera) {
+                const state = cameraStates[currentEnlargedCamera];
+                state.drawing = false;
+                state.editing = false;
+                state.currentPoints = [];
+
+                // Save zones before minimizing
+                saveZones(currentEnlargedCamera);
+            }
+
+            currentEnlargedCamera = null;
+
+            // Show grid and info panel
+            document.getElementById('cameraGrid').classList.remove('hidden');
+            document.querySelector('.info-panel').classList.remove('hidden');
+
+            // Hide enlarged view and controls
+            document.getElementById('enlargedView').classList.add('hidden');
+            document.getElementById('zoneControls').classList.add('hidden');
+
+            // Reset buttons
+            document.getElementById('startDrawing').innerHTML = '<i class="fa-solid fa-pencil"></i> Start Drawing';
+            document.getElementById('editZones').innerHTML = '<i class="fa-solid fa-pen-to-square"></i> Edit Zones';
+
+            // Redraw all camera zone overlays
+            cameraIds.forEach(camId => {
+                // Reload zones from server to ensure latest data
+                loadZones(camId);
+                // Force redraw after brief delay
+                setTimeout(() => redrawZones(camId), 100);
+            });
+
+            // Update statistics
+            updateAllStatistics();
+        };
+
+        // Zone drawing controls
+        document.getElementById('startDrawing').onclick = () => {
+            if (!currentEnlargedCamera) return;
+
+            const state = cameraStates[currentEnlargedCamera];
+            state.drawing = !state.drawing;
+
+            if (state.drawing) {
+                state.editing = false;
+                state.currentPoints = [];
+                document.getElementById('startDrawing').innerHTML = '<i class="fa-solid fa-stop"></i> Stop Drawing';
+                document.getElementById('editZones').innerHTML = '<i class="fa-solid fa-pen-to-square"></i> Edit Zones';
+            } else {
+                document.getElementById('startDrawing').innerHTML = '<i class="fa-solid fa-pencil"></i> Start Drawing';
+            }
+
+            redrawEnlargedZones();
+        };
+
+        document.getElementById('editZones').onclick = () => {
+            if (!currentEnlargedCamera) return;
+
+            const state = cameraStates[currentEnlargedCamera];
+            state.editing = !state.editing;
+
+            if (state.editing) {
+                state.drawing = false;
+                document.getElementById('editZones').innerHTML = '<i class="fa-solid fa-ban"></i> Stop Editing';
+                document.getElementById('startDrawing').innerHTML = '<i class="fa-solid fa-pencil"></i> Start Drawing';
+            } else {
+                document.getElementById('editZones').innerHTML = '<i class="fa-solid fa-pen-to-square"></i> Edit Zones';
+            }
+
+            redrawEnlargedZones();
+        };
+
+        document.getElementById('deleteZone').onclick = () => {
+            if (!currentEnlargedCamera) return;
+
+            const state = cameraStates[currentEnlargedCamera];
+            if (state.zones.length > 0) {
+                state.zones.pop();
+                saveZones(currentEnlargedCamera);
+                redrawEnlargedZones();
+            }
+        };
+
+        document.getElementById('clearZones').onclick = () => {
+            if (!currentEnlargedCamera) return;
+
+            if (confirm(`Clear all zones for ${currentEnlargedCamera}?`)) {
+                cameraStates[currentEnlargedCamera].zones = [];
+                saveZones(currentEnlargedCamera);
+                redrawEnlargedZones();
+            }
+        };
+
+        // Canvas interaction for enlarged view
+        const enlargedCanvas = document.getElementById('enlargedCanvas');
+
+        enlargedCanvas.onclick = (e) => {
+            if (!currentEnlargedCamera) return;
+            handleCanvasClick(e, currentEnlargedCamera, enlargedCanvas);
+        };
+
+        enlargedCanvas.onmousedown = (e) => {
+            if (!currentEnlargedCamera) return;
+            handleCanvasMouseDown(e, currentEnlargedCamera, enlargedCanvas);
+        };
+
+        enlargedCanvas.onmousemove = (e) => {
+            if (!currentEnlargedCamera) return;
+            handleCanvasMouseMove(e, currentEnlargedCamera, enlargedCanvas);
+        };
+
+        enlargedCanvas.onmouseup = () => {
+            if (!currentEnlargedCamera) return;
+            handleCanvasMouseUp(currentEnlargedCamera);
+        };
+
+        // Keyboard handler for completing zones
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && currentEnlargedCamera) {
+                const state = cameraStates[currentEnlargedCamera];
+                if (state.drawing && state.currentPoints.length >= 3) {
+                    state.zones.push({
+                        id: generateUUID(),
+                        name: `Zone ${state.zones.length + 1}`,
+                        points: [...state.currentPoints]
+                    });
+                    state.currentPoints = [];
+                    state.drawing = false;
+                    document.getElementById('startDrawing').innerHTML = '<i class="fa-solid fa-pencil"></i> Start Drawing';
+                    saveZones(currentEnlargedCamera);
+                    redrawEnlargedZones();
+                }
+            }
+        });
+
+        function handleCanvasClick(e, camId, canvas) {
+            const state = cameraStates[camId];
+            const coords = getCanvasCoordinates(e, canvas);
+
+            // Convert to natural video coordinates
+            const video = document.getElementById('enlargedVideo');
+            const scaleX = video.naturalWidth / canvas.width;
+            const scaleY = video.naturalHeight / canvas.height;
+            const naturalX = coords.x * scaleX;
+            const naturalY = coords.y * scaleY;
+
+            if (state.drawing) {
+                state.currentPoints.push([naturalX, naturalY]);
+                redrawEnlargedZones();
+            }
+        }
+
+        function handleCanvasMouseDown(e, camId, canvas) {
+            const state = cameraStates[camId];
+            if (!state.editing) return;
+
+            const coords = getCanvasCoordinates(e, canvas);
+            const video = document.getElementById('enlargedVideo');
+            const scaleX = video.naturalWidth / canvas.width;
+            const scaleY = video.naturalHeight / canvas.height;
+
+            // Check if clicking near a zone vertex
+            for (let zoneIdx = 0; zoneIdx < state.zones.length; zoneIdx++) {
+                const zone = state.zones[zoneIdx];
+                for (let pointIdx = 0; pointIdx < zone.points.length; pointIdx++) {
+                    const [px, py] = zone.points[pointIdx];
+                    const displayX = px / scaleX;
+                    const displayY = py / scaleY;
+                    const dist = Math.sqrt(Math.pow(coords.x - displayX, 2) + Math.pow(coords.y - displayY, 2));
+                    if (dist < 10) {
+                        state.isDraggingPoint = true;
+                        state.draggedZoneIndex = zoneIdx;
+                        state.draggedPointIndex = pointIdx;
+                        return;
+                    }
+                }
+            }
+        }
+
+        function handleCanvasMouseMove(e, camId, canvas) {
+            const state = cameraStates[camId];
+            if (!state.isDraggingPoint) return;
+
+            const coords = getCanvasCoordinates(e, canvas);
+            const video = document.getElementById('enlargedVideo');
+            const scaleX = video.naturalWidth / canvas.width;
+            const scaleY = video.naturalHeight / canvas.height;
+
+            state.zones[state.draggedZoneIndex].points[state.draggedPointIndex] = [coords.x * scaleX, coords.y * scaleY];
+            redrawEnlargedZones();
+        }
+
+        function handleCanvasMouseUp(camId) {
+            const state = cameraStates[camId];
+            if (state.isDraggingPoint) {
+                state.isDraggingPoint = false;
+                state.draggedZoneIndex = null;
+                state.draggedPointIndex = null;
+                saveZones(camId);
+            }
+        }
+
+        function getCanvasCoordinates(event, canvas) {
+            const rect = canvas.getBoundingClientRect();
+            return {
+                x: event.clientX - rect.left,
+                y: event.clientY - rect.top
+            };
+        }
+
+        // Canvas resize and redraw functions
+        function resizeCanvas(camId) {
+            const video = document.getElementById(`video-${camId}`);
+            const canvas = document.getElementById(`canvas-${camId}`);
+            if (!video || !canvas) return;
+
+            const rect = video.getBoundingClientRect();
+            canvas.width = rect.width;
+            canvas.height = rect.height;
+            redrawZones(camId);
+        }
+
+        function resizeEnlargedCanvas() {
+            const video = document.getElementById('enlargedVideo');
+            const canvas = document.getElementById('enlargedCanvas');
+            if (!video || !canvas) return;
+
+            const rect = video.getBoundingClientRect();
+            canvas.width = rect.width;
+            canvas.height = rect.height;
+            redrawEnlargedZones();
+        }
+
+        function redrawZones(camId) {
+            const canvas = document.getElementById(`canvas-${camId}`);
+            const video = document.getElementById(`video-${camId}`);
+            if (!canvas || !video) return;
+
+            const ctx = canvas.getContext('2d');
+            const state = cameraStates[camId];
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            if (!video.naturalWidth || !video.naturalHeight) return;
+
+            const scaleX = canvas.width / video.naturalWidth;
+            const scaleY = canvas.height / video.naturalHeight;
+
+            // Draw zones
+            state.zones.forEach(zone => {
+                if (zone.points && zone.points.length > 0) {
+                    ctx.beginPath();
+                    ctx.moveTo(zone.points[0][0] * scaleX, zone.points[0][1] * scaleY);
+                    zone.points.forEach(p => ctx.lineTo(p[0] * scaleX, p[1] * scaleY));
+                    ctx.closePath();
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+                    ctx.fill();
+
+                    // Zone name
+                    if (zone.name) {
+                        const centerX = zone.points.reduce((sum, p) => sum + p[0], 0) / zone.points.length;
+                        const centerY = zone.points.reduce((sum, p) => sum + p[1], 0) / zone.points.length;
+                        ctx.fillStyle = 'white';
+                        ctx.font = '12px Arial';
+                        ctx.fillText(zone.name, centerX * scaleX, centerY * scaleY);
+                    }
+                }
+            });
+        }
+
+        function redrawEnlargedZones() {
+            if (!currentEnlargedCamera) return;
+
+            const canvas = document.getElementById('enlargedCanvas');
+            const video = document.getElementById('enlargedVideo');
+            const ctx = canvas.getContext('2d');
+            const state = cameraStates[currentEnlargedCamera];
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            if (!video.naturalWidth || !video.naturalHeight) return;
+
+            const scaleX = canvas.width / video.naturalWidth;
+            const scaleY = canvas.height / video.naturalHeight;
+
+            // Draw completed zones
+            state.zones.forEach(zone => {
+                if (zone.points && zone.points.length > 0) {
+                    ctx.beginPath();
+                    ctx.moveTo(zone.points[0][0] * scaleX, zone.points[0][1] * scaleY);
+                    zone.points.forEach(p => ctx.lineTo(p[0] * scaleX, p[1] * scaleY));
+                    ctx.closePath();
+                    ctx.strokeStyle = 'rgba(0, 255, 0, 0.8)';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                    ctx.fillStyle = 'rgba(0, 255, 0, 0.1)';
+                    ctx.fill();
+
+                    // Zone name
+                    if (zone.name) {
+                        const centerX = zone.points.reduce((sum, p) => sum + p[0], 0) / zone.points.length;
+                        const centerY = zone.points.reduce((sum, p) => sum + p[1], 0) / zone.points.length;
+                        ctx.fillStyle = 'white';
+                        ctx.font = '14px Arial';
+                        ctx.fillText(zone.name, centerX * scaleX, centerY * scaleY);
+                    }
+
+                    // Draw edit points
+                    if (state.editing) {
+                        zone.points.forEach(p => {
+                            ctx.beginPath();
+                            ctx.arc(p[0] * scaleX, p[1] * scaleY, 5, 0, 2 * Math.PI);
+                            ctx.fillStyle = 'red';
+                            ctx.fill();
+                        });
+                    }
+                }
+            });
+
+            // Draw current drawing
+            if (state.drawing && state.currentPoints.length > 0) {
+                ctx.beginPath();
+                ctx.moveTo(state.currentPoints[0][0] * scaleX, state.currentPoints[0][1] * scaleY);
+                state.currentPoints.forEach(p => ctx.lineTo(p[0] * scaleX, p[1] * scaleY));
+                ctx.strokeStyle = 'yellow';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                state.currentPoints.forEach(p => {
+                    ctx.beginPath();
+                    ctx.arc(p[0] * scaleX, p[1] * scaleY, 4, 0, 2 * Math.PI);
+                    ctx.fillStyle = 'yellow';
+                    ctx.fill();
+                });
+            }
+        }
+
+        // Load zones for a camera
+        function loadZones(camId) {
+            fetch(`/save_multi_zones/${camId}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (data && data.zones) {
+                        cameraStates[camId].zones = data.zones.map(zone => {
+                            if (!zone.id) zone.id = generateUUID();
+                            if (!zone.name) zone.name = `Zone ${cameraStates[camId].zones.length + 1}`;
+                            return zone;
+                        });
+                        redrawZones(camId);
+                    }
+                })
+                .catch(err => console.error(`Error loading zones for ${camId}:`, err));
+        }
+
+        // Save zones for a camera
+        function saveZones(camId) {
+            fetch(`/save_multi_zones/${camId}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ zones: cameraStates[camId].zones })
+            })
+                .then(() => {
+                    console.log(`Zones saved for ${camId}`);
+                    // Reload zones to ensure they're displayed in grid view
+                    redrawZones(camId);
+                })
+                .catch(err => console.error(`Error saving zones for ${camId}:`, err));
+        }
+
+        // Update statistics for all cameras
+        function updateAllStatistics() {
+            let allStatsHtml = '';
+
+            cameraIds.forEach(camId => {
+                fetch(`/get_multi_stats/${camId}`)
+                    .then(r => r.json())
+                    .then(data => {
+                        const cameraHtml = buildCameraStatsHtml(camId, data);
+                        allStatsHtml += cameraHtml;
+                        document.getElementById('statsContent').innerHTML = allStatsHtml || '<p>No detection data available yet.</p>';
+                    })
+                    .catch(err => {
+                        console.error(`Error fetching stats for ${camId}:`, err);
+                    });
+            });
+        }
+
+        // Build HTML for camera statistics
+        function buildCameraStatsHtml(camId, stats) {
+            if (!stats || Object.keys(stats).length === 0) {
+                return `<div class="camera-stat-card">
+                    <h4>📹 ${camId}</h4>
+                    <p class="no-data">No detections yet</p>
+                </div>`;
+            }
+
+            let html = `<div class="camera-stat-card">
+                <h4>📹 ${camId}</h4>
+                <div class="stat-row">
+                    <span class="stat-label">Total Vehicles:</span>
+                    <span class="stat-value">${stats.total_vehicles || 0}</span>
+                </div>`;
+
+            // Vehicle type counts
+            if (stats.vehicle_type_counts && Object.keys(stats.vehicle_type_counts).length > 0) {
+                html += '<div class="stat-section"><strong>By Type:</strong><ul>';
+                for (const [type, count] of Object.entries(stats.vehicle_type_counts)) {
+                    html += `<li>${type}: ${count}</li>`;
+                }
+                html += '</ul></div>';
+            }
+
+            // Zone-wise counts
+            const zones = cameraStates[camId].zones;
+            if (stats.zone_vehicle_counts && stats.zone_vehicle_counts.length > 0) {
+                stats.zone_vehicle_counts.forEach((zoneCounts, index) => {
+                    if (Object.keys(zoneCounts).length > 0) {
+                        const zoneName = zones[index]?.name || `Zone ${index + 1}`;
+                        const zoneTotal = Object.values(zoneCounts).reduce((sum, count) => sum + count, 0);
+                        html += `<div class="stat-section zone-stat">
+                            <strong>🔲 ${zoneName} (${zoneTotal} total):</strong><ul>`;
+                        for (const [type, count] of Object.entries(zoneCounts)) {
+                            html += `<li>${type}: ${count}</li>`;
+                        }
+                        html += '</ul></div>';
+                    }
+                });
+            }
+
+            html += '</div>';
+            return html;
+        }
+
+        // Stats polling
+        function startStatsPolling(camId) {
+            statsIntervals[camId] = setInterval(() => {
+                updateAllStatistics();
+            }, 2000);
+        }
+
+        // Stop all stats polling
+        function stopAllStatsPolling() {
+            Object.values(statsIntervals).forEach(interval => clearInterval(interval));
+            statsIntervals = {};
+        }
+
+        // Start global statistics update
+        setInterval(updateAllStatistics, 2000);
+        updateAllStatistics(); // Initial update
+
+        // Window resize handler
+        window.addEventListener('resize', () => {
+            if (currentEnlargedCamera) {
+                resizeEnlargedCanvas();
+                redrawEnlargedZones();
+            } else {
+                cameraIds.forEach(camId => resizeCanvas(camId));
+            }
+        });
+
+        // Initialize on load
+        window.addEventListener('load', initializeGrid);
     </script>
 </body>
 
