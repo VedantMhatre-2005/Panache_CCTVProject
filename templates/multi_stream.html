@@ -20,38 +20,50 @@
         </div>
 
         <div class="main-content">
-            <div class="controls">
-                {% for cam_id in cam_ids %}
-                <div class="control-group">
-                    <label>Camera {{ loop.index }} Controls:</label>
-                    <button id="start{{ loop.index }}" title="Start Drawing Cam {{ loop.index }}"><i class="fa-solid fa-pencil"></i> Cam{{ loop.index }}</button>
-                    <button id="edit{{ loop.index }}" title="Edit Zones Cam {{ loop.index }}"><i class="fa-solid fa-pen-to-square"></i> Cam{{ loop.index }}</button>
-                    <button id="delete{{ loop.index }}" class="delete-btn" title="Delete Last Zone Cam {{ loop.index }}"><i class="fa-solid fa-trash-can"></i> Cam{{ loop.index }}</button>
-                    <button id="clear{{ loop.index }}" class="clear-btn" title="Clear All Zones Cam {{ loop.index }}"><i class="fa-solid fa-broom"></i> Cam{{ loop.index }}</button>
-                </div>
-                {% endfor %}
-                <button onclick="window.location.href='/'" title="Back to Home"><i class="fa-solid fa-house"></i></button>
+            <div class="top-controls">
+                <button onclick="window.location.href='/'" title="Back to Home"><i class="fa-solid fa-house"></i> Back</button>
             </div>
 
-            <div class="video-container" id="videoContainer">
-                <div id="loadingOverlay" class="loading-overlay">
-                    <div class="spinner"></div>
-                    <div>Loading {{ num_cameras }} Streams...</div>
-                </div>
-                <div class="multi-video-wrapper" id="multiWrapper" data-cameras="{{ num_cameras }}">
-                    <img id="video" src="/multi_video_feed/{{ cam_ids|join(',') }}" alt="Multi Camera Stream" style="display: none;">
-                    {% for cam_id in cam_ids %}
-                    <canvas id="canvas{{ loop.index }}" class="video-canvas"></canvas>
-                    <div class="camera-label" id="label{{ loop.index }}">Camera {{ loop.index }}</div>
-                    {% endfor %}
-                </div>
-            </div>
-
-            <div class="stats-container">
+            <div class="cameras-grid" id="camerasGrid">
                 {% for cam_id in cam_ids %}
-                <div class="stats-panel">
-                    <h3>Camera {{ loop.index }} Stats</h3>
-                    <div id="stats-content{{ loop.index }}" class="stats-grid">Loading...</div>
+                <div class="camera-card" data-camera-index="{{ loop.index }}">
+                    <!-- Camera Controls -->
+                    <div class="card-controls">
+                        <h3>Camera {{ loop.index }}</h3>
+                        <div class="button-group">
+                            <button id="start{{ loop.index }}" title="Start Drawing" class="btn-draw"><i class="fa-solid fa-pencil"></i> Draw</button>
+                            <button id="edit{{ loop.index }}" title="Edit Zones" class="btn-edit"><i class="fa-solid fa-pen-to-square"></i> Edit</button>
+                            <button id="delete{{ loop.index }}" class="btn-delete" title="Delete Last Zone"><i class="fa-solid fa-trash-can"></i> Delete</button>
+                            <button id="clear{{ loop.index }}" class="btn-clear" title="Clear All Zones"><i class="fa-solid fa-broom"></i> Clear</button>
+                        </div>
+                    </div>
+
+                    <!-- Camera Video -->
+                    <div class="card-video">
+                        <div class="video-wrapper" id="wrapper{{ loop.index }}">
+                            <img id="video{{ loop.index }}" src="/multi_video_feed/{{ cam_id }}" alt="Camera {{ loop.index }}" class="camera-video">
+                            <canvas id="canvas{{ loop.index }}" class="video-canvas"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Camera Stats -->
+                    <div class="card-stats">
+                        <h4>📊 Statistics</h4>
+                        
+                        <div class="stats-section">
+                            <h5>🎥 Current Stats</h5>
+                            <div id="stats-content{{ loop.index }}" class="stats-value">
+                                0 Detections
+                            </div>
+                        </div>
+                        
+                        <div class="stats-section">
+                            <h5>🚗 Total Vehicles Passed</h5>
+                            <div id="stats-total{{ loop.index }}" class="stats-value">
+                                0 Vehicles
+                            </div>
+                        </div>
+                    </div>
                 </div>
                 {% endfor %}
             </div>
@@ -99,7 +111,6 @@
         // Configuration
         const numCameras = {{ num_cameras }};
         const cameraIds = {{ cam_ids|tojson }};
-        const cameraIdsString = '{{ cam_ids|join(",") }}';
 
         // State for each camera
         let state = {};
@@ -112,23 +123,11 @@
                 isDraggingPoint: false,
                 draggedZoneIndex: null,
                 draggedPointIndex: null,
-                selectedZoneForRenameIndex: null,
+                videoWidth: 0,
+                videoHeight: 0,
                 statsIntervalId: null
             };
         });
-
-        // Canvas and video elements
-        let canvases = [];
-        let video = document.getElementById('video');
-        let loadingOverlay = document.getElementById('loadingOverlay');
-        let multiWrapper = document.getElementById('multiWrapper');
-        let VIDEO_W = null;
-        let VIDEO_H = null;
-        let CELL_W = null;
-        let CELL_H = null;
-        let GRID_COLS = null;
-        let GRID_ROWS = null;
-        let displayScale = 10; // scale applied to wrapper for fitting
 
         function generateUUID() {
             return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
@@ -137,180 +136,123 @@
             });
         }
 
-        // Video load handler - fires when image loads
-        video.onload = () => {
-            console.log('Multi video loaded:', {width: video.naturalWidth, height: video.naturalHeight});
-            loadingOverlay.style.display = 'none';
-            video.style.display = 'block';
-            initializeCanvases();
-        };
-
-        video.onerror = (error) => {
-            console.error('Error loading multi video:', error);
-            loadingOverlay.innerHTML = '<div style="color:red;">Error loading streams. Retrying...</div><div class="spinner"></div>';
-            setTimeout(() => {
-                video.src = video.src; // Retry
-            }, 3000);
-        };
-
-        function initializeCanvases() {
-            // Get video dimensions
-            VIDEO_W = video.naturalWidth;
-            VIDEO_H = video.naturalHeight;
-
-            // Calculate grid dimensions dynamically based on camera count
-            if (numCameras === 1) {
-                GRID_COLS = 1;
-                GRID_ROWS = 1;
-            } else if (numCameras === 2) {
-                GRID_COLS = 2;
-                GRID_ROWS = 1;
-            } else if (numCameras === 3) {
-                GRID_COLS = 2;
-                GRID_ROWS = 2;
-            } else if (numCameras === 4) {
-                GRID_COLS = 2;
-                GRID_ROWS = 2;
-            } else {
-                // For 5+ cameras, use sqrt-based calculation
-                GRID_COLS = Math.ceil(Math.sqrt(numCameras));
-                GRID_ROWS = Math.ceil(numCameras / GRID_COLS);
-            }
-            
-            CELL_W = Math.floor(VIDEO_W / GRID_COLS);
-            CELL_H = Math.floor(VIDEO_H / GRID_ROWS);
-
-            console.log(`Video: ${VIDEO_W}x${VIDEO_H}, Cameras: ${numCameras}, Grid: ${GRID_COLS}x${GRID_ROWS}, Cell: ${CELL_W}x${CELL_H}`);
-
-            // Set wrapper size to actual video dimensions
-            multiWrapper.style.width = VIDEO_W + 'px';
-            multiWrapper.style.height = VIDEO_H + 'px';
-
-            // Show the video image
-            video.style.display = 'block';
-
-            // Initialize canvases - position them as overlays
-            for (let i = 0; i < numCameras; i++) {
-                const canvas = document.getElementById(`canvas${i + 1}`);
-                if (!canvas) continue;
-                
-                canvases.push(canvas);
-
-                // Calculate grid position
-                const col = i % GRID_COLS;
-                const row = Math.floor(i / GRID_COLS);
-                const leftPos = col * CELL_W;
-                const topPos = row * CELL_H;
-
-                // Set canvas dimensions to match cell size
-                canvas.width = CELL_W;
-                canvas.height = CELL_H;
-
-                // Position absolutely using inline styles to ensure they work
-                canvas.style.position = 'absolute';
-                canvas.style.left = leftPos + 'px';
-                canvas.style.top = topPos + 'px';
-                canvas.style.width = CELL_W + 'px';
-                canvas.style.height = CELL_H + 'px';
-                canvas.style.zIndex = '10';
-                canvas.style.cursor = 'crosshair';
-                canvas.style.background = 'transparent';
-                canvas.style.border = 'none';
-
-                // Ensure canvas is in the wrapper
-                if (canvas.parentNode !== multiWrapper) {
-                    multiWrapper.appendChild(canvas);
-                }
-
-                // Also position the label
-                const label = document.getElementById(`label${i + 1}`);
-                if (label) {
-                    label.style.position = 'absolute';
-                    label.style.left = leftPos + 10 + 'px';
-                    label.style.top = topPos + 10 + 'px';
-                    label.style.zIndex = '11';
-                }
-            }
-
-            setupEventListeners();
+        // Initialize all camera cards
+        function initializeAllCameras() {
+            cameraIds.forEach((camId, index) => {
+                initializeCamera(index, camId);
+            });
             loadZonesForAllCameras();
             startStatsUpdates();
-            applyScale();
         }
 
-        function applyScale() {
-            if (!VIDEO_W || !VIDEO_H) return;
-            const videoContainer = document.getElementById('videoContainer');
-            const maxWidth = videoContainer.clientWidth - 24; // padding buffer
-            const maxHeight = window.innerHeight - 300; // Leave space for controls and stats
-            displayScale = Math.min(maxWidth / VIDEO_W, maxHeight / VIDEO_H, 1);
-            if (!isFinite(displayScale) || displayScale <= 0) displayScale = 1;
-            multiWrapper.style.transformOrigin = 'top ';
-            multiWrapper.style.transform = `scale(${displayScale+0.5})`;
-            // ensure container height fits scaled content
-            videoContainer.style.height = ((displayScale+1.5)*num_cameras*100) + '1000px';
-        }
+        // Initialize single camera
+        function initializeCamera(cameraIndex, camId) {
+            const videoElement = document.getElementById(`video${cameraIndex + 1}`);
+            const canvas = document.getElementById(`canvas${cameraIndex + 1}`);
+            const wrapper = document.getElementById(`wrapper${cameraIndex + 1}`);
 
-        function setupEventListeners() {
-            // Canvas click events for zone drawing and editing
-            canvases.forEach((canvas, index) => {
-                canvas.addEventListener('click', (e) => handleCanvasClick(index, canvas, e));
-                canvas.addEventListener('mousedown', (e) => handleCanvasMouseDown(index, canvas, e));
-                canvas.addEventListener('mousemove', (e) => handleCanvasMouseMove(index, canvas, e));
-                canvas.addEventListener('mouseup', () => handleCanvasMouseUp(index, cameraIds[index]));
-            });
-
-            // Keyboard events for zone completion
-            document.addEventListener('keydown', handleKeyDown);
-
-            // Control button events
-            for (let i = 1; i <= numCameras; i++) {
-                const cameraIndex = i - 1;
-                const camId = cameraIds[cameraIndex];
-                
-                document.getElementById(`start${i}`).addEventListener('click', () => {
-                    toggleDrawing(cameraIndex, camId);
-                });
-                document.getElementById(`edit${i}`).addEventListener('click', () => {
-                    toggleEditMode(cameraIndex, camId);
-                });
-                document.getElementById(`delete${i}`).addEventListener('click', () => {
-                    deleteLastZone(cameraIndex, camId);
-                });
-                document.getElementById(`clear${i}`).addEventListener('click', () => {
-                    clearAllZones(cameraIndex, camId);
-                });
+            if (!videoElement || !canvas || !wrapper) {
+                console.error(`Missing elements for camera ${cameraIndex}`);
+                return;
             }
 
-            // Help modal
-            document.getElementById('helpBtn').addEventListener('click', showInstructions);
-            document.getElementById('closeInstructionsModalBtn').addEventListener('click', hideInstructions);
+            // Handle video load
+            videoElement.onload = () => {
+                const w = videoElement.naturalWidth;
+                const h = videoElement.naturalHeight;
+                state[cameraIndex].videoWidth = w;
+                state[cameraIndex].videoHeight = h;
+                
+                // Resize canvas to match displayed video size
+                resizeCanvasToVideoDisplay(cameraIndex, canvas, wrapper);
+                
+                console.log(`Camera ${cameraIndex + 1} initialized: ${w}x${h}`);
+                setupCanvasEvents(cameraIndex, canvas, camId);
+                redraw(cameraIndex);
+            };
+
+            // Retry on error
+            videoElement.onerror = () => {
+                console.error(`Error loading camera ${cameraIndex}`);
+                setTimeout(() => {
+                    videoElement.src = videoElement.src + '?_=' + new Date().getTime();
+                }, 3000);
+            };
+
+            // Set video source
+            videoElement.src = `/multi_video_feed/${camId}?_=${new Date().getTime()}`;
+        }
+
+        // Resize canvas to match displayed video dimensions
+        function resizeCanvasToVideoDisplay(cameraIndex, canvas, wrapper) {
+            const videoElement = wrapper.querySelector('.camera-video');
+            if (!videoElement) return;
+            
+            const displayWidth = videoElement.offsetWidth;
+            const displayHeight = videoElement.offsetHeight;
+            
+            canvas.width = displayWidth;
+            canvas.height = displayHeight;
+            
+            // Store display scale ratio
+            state[cameraIndex].displayWidth = displayWidth;
+            state[cameraIndex].displayHeight = displayHeight;
+            state[cameraIndex].scaleX = displayWidth / state[cameraIndex].videoWidth;
+            state[cameraIndex].scaleY = displayHeight / state[cameraIndex].videoHeight;
+        }
+
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            cameraIds.forEach((camId, index) => {
+                const canvas = document.getElementById(`canvas${index + 1}`);
+                const wrapper = document.getElementById(`wrapper${index + 1}`);
+                if (canvas && wrapper) {
+                    resizeCanvasToVideoDisplay(index, canvas, wrapper);
+                    redraw(index);
+                }
+            });
+        });
+
+        // Setup events for a single canvas
+        function setupCanvasEvents(cameraIndex, canvas, camId) {
+            canvas.addEventListener('click', (e) => handleCanvasClick(cameraIndex, canvas, e, camId));
+            canvas.addEventListener('mousedown', (e) => handleCanvasMouseDown(cameraIndex, canvas, e));
+            canvas.addEventListener('mousemove', (e) => handleCanvasMouseMove(cameraIndex, canvas, e));
+            canvas.addEventListener('mouseup', () => handleCanvasMouseUp(cameraIndex, camId));
+
+            // Setup button events
+            const cameraNum = cameraIndex + 1;
+            document.getElementById(`start${cameraNum}`).addEventListener('click', () => {
+                toggleDrawing(cameraIndex, camId);
+            });
+            document.getElementById(`edit${cameraNum}`).addEventListener('click', () => {
+                toggleEditMode(cameraIndex, camId);
+            });
+            document.getElementById(`delete${cameraNum}`).addEventListener('click', () => {
+                deleteLastZone(cameraIndex, camId);
+            });
+            document.getElementById(`clear${cameraNum}`).addEventListener('click', () => {
+                clearAllZones(cameraIndex, camId);
+            });
+
+            // Keyboard events
+            document.addEventListener('keydown', (e) => handleKeyDown(e, cameraIndex, camId));
         }
 
         function getCanvasCoordinates(event, canvas, cameraIndex) {
             const rect = canvas.getBoundingClientRect();
-            const col = cameraIndex % GRID_COLS;
-            const row = Math.floor(cameraIndex / GRID_COLS);
+            const displayX = event.clientX - rect.left;
+            const displayY = event.clientY - rect.top;
             
-            // Get mouse position relative to displayed canvas
-            const mouseX = event.clientX - rect.left;
-            const mouseY = event.clientY - rect.top;
-
-            // Account for display scaling
-            const canvasX = mouseX / displayScale;
-            const canvasY = mouseY / displayScale;
-
-            // Convert to video coordinates (accounting for grid position)
-            const videoX = (col * CELL_W) + canvasX;
-            const videoY = (row * CELL_H) + canvasY;
+            // Convert display coordinates back to video coordinates
+            const camState = state[cameraIndex];
+            const videoX = displayX / camState.scaleX;
+            const videoY = displayY / camState.scaleY;
             
-            return {
-                x: videoX,
-                y: videoY
-            };
+            return { x: videoX, y: videoY, displayX, displayY };
         }
 
-        function handleCanvasClick(cameraIndex, canvas, event) {
+        function handleCanvasClick(cameraIndex, canvas, event, camId) {
             const camState = state[cameraIndex];
             const coords = getCanvasCoordinates(event, canvas, cameraIndex);
 
@@ -318,7 +260,7 @@
                 camState.currentPoints.push([coords.x, coords.y]);
                 redraw(cameraIndex);
             } else if (camState.editing) {
-                // Check if clicking on a zone label to rename
+                // Check for zone label click to rename
                 for (let i = 0; i < camState.zones.length; i++) {
                     const zone = camState.zones[i];
                     if (zone.points && zone.points.length > 0) {
@@ -328,7 +270,7 @@
                             const newName = prompt(`Rename zone "${zone.name}":`, zone.name);
                             if (newName && newName.trim()) {
                                 zone.name = newName.trim();
-                                saveZones(cameraIndex, cameraIds[cameraIndex]);
+                                saveZones(cameraIndex, camId);
                                 redraw(cameraIndex);
                             }
                             return;
@@ -343,7 +285,7 @@
             if (!camState.editing) return;
 
             const coords = getCanvasCoordinates(event, canvas, cameraIndex);
-            
+
             for (let zoneIndex = 0; zoneIndex < camState.zones.length; zoneIndex++) {
                 const zone = camState.zones[zoneIndex];
                 for (let pointIndex = 0; pointIndex < zone.points.length; pointIndex++) {
@@ -378,27 +320,25 @@
             }
         }
 
-        function handleKeyDown(event) {
+        function handleKeyDown(event, cameraIndex, camId) {
             if (event.key === 'Enter') {
-                for (let i = 0; i < numCameras; i++) {
-                    const camState = state[i];
-                    if (camState.drawing && camState.currentPoints.length >= 3) {
-                        const newZone = {
-                            id: generateUUID(),
-                            name: `Zone ${camState.zones.length + 1}`,
-                            points: camState.currentPoints
-                        };
-                        camState.zones.push(newZone);
-                        camState.currentPoints = [];
-                        camState.drawing = false;
-                        
-                        const btn = document.getElementById(`start${i + 1}`);
-                        btn.innerHTML = '<i class="fa-solid fa-pencil"></i> Cam' + (i + 1);
-                        
-                        saveZones(i, cameraIds[i]);
-                        redraw(i);
-                        break;
-                    }
+                const camState = state[cameraIndex];
+                if (camState.drawing && camState.currentPoints.length >= 3) {
+                    const newZone = {
+                        id: generateUUID(),
+                        name: `Zone ${camState.zones.length + 1}`,
+                        points: camState.currentPoints
+                    };
+                    camState.zones.push(newZone);
+                    camState.currentPoints = [];
+                    camState.drawing = false;
+
+                    const btn = document.getElementById(`start${cameraIndex + 1}`);
+                    btn.innerHTML = '<i class="fa-solid fa-pencil"></i> Draw';
+                    btn.classList.remove('active');
+
+                    saveZones(cameraIndex, camId);
+                    redraw(cameraIndex);
                 }
             }
         }
@@ -407,17 +347,17 @@
             const camState = state[cameraIndex];
             camState.drawing = !camState.drawing;
             const btn = document.getElementById(`start${cameraIndex + 1}`);
-            
+
             if (camState.drawing) {
                 camState.editing = false;
                 camState.currentPoints = [];
                 btn.innerHTML = '<i class="fa-solid fa-stop"></i> Stop';
                 btn.classList.add('active');
                 const editBtn = document.getElementById(`edit${cameraIndex + 1}`);
-                editBtn.innerHTML = '<i class="fa-solid fa-pen-to-square"></i> Cam' + (cameraIndex + 1);
+                editBtn.innerHTML = '<i class="fa-solid fa-pen-to-square"></i> Edit';
                 editBtn.classList.remove('active');
             } else {
-                btn.innerHTML = '<i class="fa-solid fa-pencil"></i> Cam' + (cameraIndex + 1);
+                btn.innerHTML = '<i class="fa-solid fa-pencil"></i> Draw';
                 btn.classList.remove('active');
             }
             redraw(cameraIndex);
@@ -427,16 +367,16 @@
             const camState = state[cameraIndex];
             camState.editing = !camState.editing;
             const btn = document.getElementById(`edit${cameraIndex + 1}`);
-            
+
             if (camState.editing) {
                 camState.drawing = false;
-                btn.innerHTML = '<i class="fa-solid fa-stop"></i> Stop Edit';
+                btn.innerHTML = '<i class="fa-solid fa-stop"></i> Stop';
                 btn.classList.add('active');
                 const startBtn = document.getElementById(`start${cameraIndex + 1}`);
-                startBtn.innerHTML = '<i class="fa-solid fa-pencil"></i> Cam' + (cameraIndex + 1);
+                startBtn.innerHTML = '<i class="fa-solid fa-pencil"></i> Draw';
                 startBtn.classList.remove('active');
             } else {
-                btn.innerHTML = '<i class="fa-solid fa-pen-to-square"></i> Cam' + (cameraIndex + 1);
+                btn.innerHTML = '<i class="fa-solid fa-pen-to-square"></i> Edit';
                 btn.classList.remove('active');
             }
             redraw(cameraIndex);
@@ -461,30 +401,21 @@
         }
 
         function redraw(cameraIndex) {
-            const canvas = canvases[cameraIndex];
+            const canvas = document.getElementById(`canvas${cameraIndex + 1}`);
+            if (!canvas) return;
+
             const ctx = canvas.getContext('2d');
             const camState = state[cameraIndex];
-            const col = cameraIndex % GRID_COLS;
-            const row = Math.floor(cameraIndex / GRID_COLS);
+            const scale = camState.scaleX || 1; // Use scale factor
 
             ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-            // Calculate scaling from canvas display size to internal size
-            const scaleX = canvas.width / CELL_W;
-            const scaleY = canvas.height / CELL_H;
-
             // Draw existing zones
-            camState.zones.forEach((zone, zoneIndex) => {
+            camState.zones.forEach((zone) => {
                 if (zone.points && zone.points.length > 0) {
-                    // Convert from video coordinates to canvas-local coordinates
-                    const canvasPoints = zone.points.map(p => [
-                        (p[0] - (col * CELL_W)) * scaleX,
-                        (p[1] - (row * CELL_H)) * scaleY
-                    ]);
-
                     ctx.beginPath();
-                    ctx.moveTo(canvasPoints[0][0], canvasPoints[0][1]);
-                    canvasPoints.forEach(point => ctx.lineTo(point[0], point[1]));
+                    ctx.moveTo(zone.points[0][0] * scale, zone.points[0][1] * scale);
+                    zone.points.forEach(point => ctx.lineTo(point[0] * scale, point[1] * scale));
                     ctx.closePath();
                     ctx.strokeStyle = 'rgba(0, 255, 0, 0.8)';
                     ctx.lineWidth = 2;
@@ -494,18 +425,19 @@
 
                     // Draw zone name
                     if (zone.name) {
-                        const centerX = canvasPoints.reduce((sum, p) => sum + p[0], 0) / canvasPoints.length;
-                        const centerY = canvasPoints.reduce((sum, p) => sum + p[1], 0) / canvasPoints.length;
+                        const centerX = (zone.points.reduce((sum, p) => sum + p[0], 0) / zone.points.length) * scale;
+                        const centerY = (zone.points.reduce((sum, p) => sum + p[1], 0) / zone.points.length) * scale;
                         ctx.fillStyle = 'white';
                         ctx.font = '14px Arial';
-                        ctx.fillText(zone.name, centerX - 20, centerY);
+                        ctx.textAlign = 'center';
+                        ctx.fillText(zone.name, centerX, centerY);
                     }
 
                     // Draw edit points
                     if (camState.editing) {
-                        canvasPoints.forEach(point => {
+                        zone.points.forEach(point => {
                             ctx.beginPath();
-                            ctx.arc(point[0], point[1], 5, 0, 2 * Math.PI);
+                            ctx.arc(point[0] * scale, point[1] * scale, 6, 0, 2 * Math.PI);
                             ctx.fillStyle = 'red';
                             ctx.fill();
                         });
@@ -515,21 +447,17 @@
 
             // Draw current drawing
             if (camState.drawing && camState.currentPoints.length > 0) {
-                const canvasPoints = camState.currentPoints.map(p => [
-                    (p[0] - (col * CELL_W)) * scaleX,
-                    (p[1] - (row * CELL_H)) * scaleY
-                ]);
-
+                const scale = camState.scaleX || 1;
                 ctx.beginPath();
-                ctx.moveTo(canvasPoints[0][0], canvasPoints[0][1]);
-                canvasPoints.forEach(point => ctx.lineTo(point[0], point[1]));
+                ctx.moveTo(camState.currentPoints[0][0] * scale, camState.currentPoints[0][1] * scale);
+                camState.currentPoints.forEach(point => ctx.lineTo(point[0] * scale, point[1] * scale));
                 ctx.strokeStyle = 'yellow';
                 ctx.lineWidth = 2;
                 ctx.stroke();
 
-                canvasPoints.forEach(point => {
+                camState.currentPoints.forEach(point => {
                     ctx.beginPath();
-                    ctx.arc(point[0], point[1], 4, 0, 2 * Math.PI);
+                    ctx.arc(point[0] * scale, point[1] * scale, 4, 0, 2 * Math.PI);
                     ctx.fillStyle = 'yellow';
                     ctx.fill();
                 });
@@ -542,11 +470,6 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ zones: state[cameraIndex].zones })
             })
-            .then(response => {
-                if (response.ok) {
-                    console.log(`Zones saved for camera ${cameraIndex}`);
-                }
-            })
             .catch(error => console.error(`Error saving zones for camera ${cameraIndex}:`, error));
         }
 
@@ -555,13 +478,10 @@
                 fetch(`/save_multi_zones/${camId}`)
                     .then(response => response.json())
                     .then(data => {
-                        state[index].zones = data.zones || [];
-                        state[index].zones = state[index].zones.map(zone => {
-                            if (!zone.id) {
-                                zone.id = generateUUID();
-                            }
-                            return zone;
-                        });
+                        state[index].zones = (data.zones || []).map(zone => ({
+                            ...zone,
+                            id: zone.id || generateUUID()
+                        }));
                         redraw(index);
                     })
                     .catch(error => console.error(`Error loading zones for camera ${index}:`, error));
@@ -569,8 +489,9 @@
         }
 
         function startStatsUpdates() {
+            const statsString = cameraIds.join(',');
             setInterval(() => {
-                fetch(`/get_multi_stats/${cameraIdsString}`)
+                fetch(`/get_multi_stats/${statsString}`)
                     .then(response => response.json())
                     .then(stats => {
                         cameraIds.forEach((camId, index) => {
@@ -585,50 +506,52 @@
         }
 
         function updateStatsDisplay(cameraNumber, stats) {
-            const statsContainer = document.getElementById(`stats-content${cameraNumber}`);
+            const currentStatsContainer = document.getElementById(`stats-content${cameraNumber}`);
+            const totalStatsContainer = document.getElementById(`stats-total${cameraNumber}`);
+            if (!currentStatsContainer || !totalStatsContainer) return;
+
             const vehicleCounts = stats.vehicle_counts || {};
+            let currentHtml = '';
+            let totalHtml = '';
 
-            let html = '<div class="stat-item">';
-            html += `<div class="stat-label">Processing Time:</div>`;
-            html += `<div class="stat-value">${stats.processing_time || 0} ms</div>`;
-            html += '</div>';
-
-            html += '<div class="stat-item">';
-            html += `<div class="stat-label">FPS:</div>`;
-            html += `<div class="stat-value">${stats.fps || 0}</div>`;
-            html += '</div>';
-
+            // Current Frame Stats
+            currentHtml += `<div>FPS: ${(stats.fps || 0).toFixed(1)}</div>`;
+            currentHtml += `<div>Time: ${(stats.processing_time || 0).toFixed(1)}ms</div>`;
+            
+            let totalDetections = 0;
             for (const [vehicle, count] of Object.entries(vehicleCounts)) {
-                html += '<div class="stat-item">';
-                html += `<div class="stat-label">${vehicle.charAt(0).toUpperCase() + vehicle.slice(1)}:</div>`;
-                html += `<div class="stat-value">${count}</div>`;
-                html += '</div>';
+                currentHtml += `<div>${vehicle}: ${count}</div>`;
+                totalDetections += count;
             }
 
-            statsContainer.innerHTML = html;
+            // Total Vehicle Passed Stats
+            const totalVehicles = stats.total_vehicles || 0;
+            const totalCars = stats.total_cars || 0;
+            const totalTrucks = stats.total_trucks || 0;
+            const totalBikes = stats.total_bikes || 0;
+            const totalBuses = stats.total_buses || 0;
+
+            totalHtml += `<div><strong>${totalVehicles}</strong> Total</div>`;
+            if (totalCars > 0) totalHtml += `<div>🚗 Cars: ${totalCars}</div>`;
+            if (totalTrucks > 0) totalHtml += `<div>🚚 Trucks: ${totalTrucks}</div>`;
+            if (totalBuses > 0) totalHtml += `<div>🚌 Buses: ${totalBuses}</div>`;
+            if (totalBikes > 0) totalHtml += `<div>🏍️ Bikes: ${totalBikes}</div>`;
+
+            currentStatsContainer.innerHTML = currentHtml || '<div>No detections</div>';
+            totalStatsContainer.innerHTML = totalHtml || '<div>0 Vehicles</div>';
         }
 
-        function showInstructions() {
+        // Help modal
+        document.getElementById('helpBtn')?.addEventListener('click', () => {
             document.getElementById('instructionsModal').style.display = 'block';
-        }
-
-        function hideInstructions() {
-            document.getElementById('instructionsModal').style.display = 'none';
-        }
-
-        // Initialize when DOM is ready - set video src which will trigger onload
-        document.addEventListener('DOMContentLoaded', function() {
-            console.log('DOM loaded, initializing video');
-            video.src = `/multi_video_feed/${cameraIdsString}?_=${new Date().getTime()}`;
         });
 
-        // Handle window resize for scaling
-        window.addEventListener('resize', applyScale);
+        document.getElementById('closeInstructionsModalBtn')?.addEventListener('click', () => {
+            document.getElementById('instructionsModal').style.display = 'none';
+        });
 
-        // Fallback if video src is already set
-        if (video && video.src) {
-            console.log('Video source already set');
-        }
+        // Initialize when DOM is ready
+        document.addEventListener('DOMContentLoaded', initializeAllCameras);
     </script>
 </body>
 
