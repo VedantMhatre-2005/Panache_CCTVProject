@@ -557,20 +557,25 @@
 
             const camState = state[cameraIndex];
             
-            // Build zone-based current detections
+            // Build zone-based cumulative totals (vehicles that passed)
             let zonesHtml = '';
             if (camState && camState.zones && camState.zones.length > 0) {
                 const zoneVehicleCounts = stats.zone_vehicle_counts || {};
                 
                 camState.zones.forEach((zone, zoneIdx) => {
-                    // Get total count for this zone (sum of all vehicle types in this zone)
+                    // Get total count for this zone (sum of all vehicle types that passed)
                     let zoneTotal = 0;
                     
                     // zoneVehicleCounts can be an array of values or an object with zone names
                     if (Array.isArray(zoneVehicleCounts)) {
                         // If it's an array, use the index
                         if (zoneVehicleCounts[zoneIdx] !== undefined) {
-                            zoneTotal = zoneVehicleCounts[zoneIdx];
+                            const zoneData = zoneVehicleCounts[zoneIdx];
+                            if (typeof zoneData === 'object') {
+                                zoneTotal = Object.values(zoneData).reduce((sum, count) => sum + count, 0);
+                            } else {
+                                zoneTotal = zoneData;
+                            }
                         }
                     } else if (typeof zoneVehicleCounts === 'object' && zone.name in zoneVehicleCounts) {
                         // If it's an object with zone names as keys
@@ -588,14 +593,14 @@
             }
             zonesContainer.innerHTML = zonesHtml;
 
-            // Build vehicle type breakdown for total
+            // Build vehicle type breakdown for cumulative totals
             let totalHtml = '';
             const vehicleTypeCounts = stats.vehicle_type_counts || {};
 
             const totalVehicles = stats.total_vehicles || 0;
-            totalHtml += `<div class="vehicle-type">Total: <strong>${totalVehicles}</strong></div>`;
+            totalHtml += `<div class="vehicle-type">Total Passed: <strong>${totalVehicles}</strong></div>`;
             
-            // Display each vehicle type with its count
+            // Display each vehicle type with its cumulative count
             for (const [type, count] of Object.entries(vehicleTypeCounts)) {
                 if (count > 0) {
                     const displayType = type.charAt(0).toUpperCase() + type.slice(1);
@@ -603,7 +608,7 @@
                 }
             }
 
-            totalContainer.innerHTML = totalHtml || '<div class="vehicle-type">Total: 0</div>';
+            totalContainer.innerHTML = totalHtml || '<div class="vehicle-type">Total Passed: 0</div>';
         }
 
         // Help modal

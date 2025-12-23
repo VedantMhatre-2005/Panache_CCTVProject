@@ -575,12 +575,14 @@
                     if (Object.keys(data).length === 0) {
                         statsHtml = '<div class="stat-card">No statistics available yet.</div>';
                     } else {
+                        // Display CUMULATIVE total (unique vehicles that passed)
                         statsHtml += `
                                 <div class="stat-card">
-                                    <strong>Total Vehicles </strong> ${data.total_vehicles || 0}
+                                    <strong>Total Vehicles (Passed)</strong> ${data.total_vehicles || 0}
                                 </div>
                             `;
 
+                        // Display cumulative vehicle types
                         if (data.vehicle_type_counts && Object.keys(data.vehicle_type_counts).length > 0) {
                             let typeCountsHtml = '<ul>';
                             for (const [type, count] of Object.entries(data.vehicle_type_counts)) {
@@ -589,18 +591,19 @@
                             typeCountsHtml += '</ul>';
                             statsHtml += `
                                 <div class="stat-card">
-                                    <strong>Overall Vehicle Type Counts:</strong>
+                                    <strong>Vehicle Type Totals (Cumulative):</strong>
                                     ${typeCountsHtml}
                                 </div>
                             `;
                         } else {
                             statsHtml += `
                                 <div class="stat-card">
-                                    No overall vehicle types detected yet.
+                                    No vehicle types detected yet.
                                 </div>
                             `;
                         }
 
+                        // Display zone statistics (cumulative by zone)
                         if (data.zone_vehicle_counts && data.zone_vehicle_counts.length > 0) {
                             data.zone_vehicle_counts.forEach((zoneStats, index) => {
                                 const zoneName = zones[index] ? zones[index].name : `Zone ${index + 1}`;
@@ -619,7 +622,7 @@
 
                                 statsHtml += `
                                 <div class="stat-card">
-                                    <strong>${zoneName} (Total: ${zoneTotalObjects}):</strong>
+                                    <strong>${zoneName} (Total Passed: ${zoneTotalObjects}):</strong>
                                     ${zoneStatsDetailHtml}
                                 </div>
                                 `;

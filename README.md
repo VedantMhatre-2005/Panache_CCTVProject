@@ -1,6 +1,6 @@
 # RTSP Stream-based Vehicle Detection and Zone Analytics
 
-This project provides web application for monitoring RTSP (Real-Time Streaming Protocol) camera streams, performing real-time object detection (specifically vehicles) using YOLOv8, and analyzing object presence within user-defined zones. Built with Flask, it offers a secure login system, camera management, live video streaming, and interactive zone drawing capabilities.
+This project provides web application for monitoring RTSP (Real-Time Streaming Protocol) camera streams, performing real-time object detection (specifically vehicles) using yolov11, and analyzing object presence within user-defined zones. Built with Flask, it offers a secure login system, camera management, live video streaming, and interactive zone drawing capabilities.
 
 ## Quick Start
 
@@ -51,7 +51,7 @@ This project provides web application for monitoring RTSP (Real-Time Streaming P
 ### Required Packages
 - **flask**: Web framework
 - **opencv-python**: Computer vision library
-- **ultralytics**: YOLOv8 object detection
+- **ultralytics**: yolov11 object detection
 - **shapely**: Geometric operations for zones
 - **python-dotenv**: Environment configuration
 
@@ -63,7 +63,7 @@ The application will work without TensorRT but will run on CPU only.
 ## Features
 
 - **Multi-Camera Support**: View 1-12 cameras simultaneously in a grid layout
-- **Real-time Object Detection**: YOLOv8-powered vehicle detection
+- **Real-time Object Detection**: yolov11-powered vehicle detection
 - **Interactive Zone Drawing**: Draw detection zones on each camera independently
 - **GPU Acceleration**: TensorRT optimization for NVIDIA GPUs
 - **Performance Optimization**: Automatic tuning based on system capabilities
@@ -178,8 +178,8 @@ YOLO_IMGSZ=192
 ├── run.bat                         # Windows batch file to run app
 ├── requirements.txt                # Python dependencies
 ├── performance_config.env          # Performance configuration
-├── yolov8n.pt                      # YOLOv8 model weights
-├── yolov8n.onnx                    # ONNX model for TensorRT
+├── yolov11n.pt                      # yolov11 model weights
+├── yolov11n.onnx                    # ONNX model for TensorRT
 ├── data/                           # Application data (stats, zones, users)
 ├── routes/                         # Flask route handlers
 │   ├── __init__.py
@@ -257,7 +257,7 @@ YOLO_IMGSZ=192
 ### Services
 #### Core Logic and External Interactions
 
-Encapsulates business logic, live stream management, and integration with the YOLOv8 detection model.
+Encapsulates business logic, live stream management, and integration with the yolov11 detection model.
 
 | File | Description |
 |------|-------------|
@@ -270,7 +270,7 @@ Encapsulates business logic, live stream management, and integration with the YO
 | Component | Purpose |
 |----------|---------|
 | **`_initialize_capture()` / `read_frame()`** | Connects to the RTSP stream and fetches video frames. Supports fallback between OpenCV and FFmpeg, with reconnection logic. |
-| **`get_frame()`** | Performs real-time detection on each frame using YOLOv8, filters results based on defined zones, annotates detections, and updates `stats_<cam_id>.json`. |
+| **`get_frame()`** | Performs real-time detection on each frame using yolov11, filters results based on defined zones, annotates detections, and updates `stats_<cam_id>.json`. |
 | **`__del__()`** | Ensures all resources (video capture handles or FFmpeg subprocesses) are cleanly released on object destruction. |
 
 </details>
@@ -398,7 +398,7 @@ It begins with `app.py`. When you run this file, it:
 
 #### Real-time Detection & Zone Logic
 - `VideoCamera.get_frame()`:
-  - Uses `yolov8n.pt` with the Ultralytics API to detect objects in each frame
+  - Uses `yolov11n.pt` with the Ultralytics API to detect objects in each frame
   - Filters for vehicle classes using a predefined `vehicle_class_ids` map
 
 ##### Zone Management

@@ -311,10 +311,10 @@
                 return;
             }
 
-            let html = `<div class="stat-item"><strong>Total Vehicles:</strong> ${stats.total_vehicles || 0}</div>`;
+            let html = `<div class="stat-item"><strong>Total Vehicles (Passed):</strong> ${stats.total_vehicles || 0}</div>`;
             
             if (stats.vehicle_type_counts && Object.keys(stats.vehicle_type_counts).length > 0) {
-                html += '<div class="stat-item"><strong>By Type:</strong></div>';
+                html += '<div class="stat-item"><strong>Vehicle Type Totals:</strong></div>';
                 for (const [type, count] of Object.entries(stats.vehicle_type_counts)) {
                     html += `<div class="stat-item">- ${type}: ${count}</div>`;
                 }
@@ -323,7 +323,8 @@
             if (stats.zone_vehicle_counts && stats.zone_vehicle_counts.length > 0) {
                 stats.zone_vehicle_counts.forEach((zoneCounts, index) => {
                     if (Object.keys(zoneCounts).length > 0) {
-                        html += `<div class="stat-item"><strong>Zone ${index + 1}:</strong></div>`;
+                        const zoneTotal = Object.values(zoneCounts).reduce((sum, count) => sum + count, 0);
+                        html += `<div class="stat-item"><strong>Zone ${index + 1} (Total Passed: ${zoneTotal}):</strong></div>`;
                         for (const [type, count] of Object.entries(zoneCounts)) {
                             html += `<div class="stat-item">- ${type}: ${count}</div>`;
                         }

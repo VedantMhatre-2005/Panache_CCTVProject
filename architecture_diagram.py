@@ -25,7 +25,7 @@ ARCHITECTURE = """
         │                                  │
         │                                  ▼
         │                          YOLO Model 1
-        │                          (YOLOv8n + GPU)
+        │                          (yolov11n + GPU)
         │                                  │
         │                                  ▼
         │                         Zone Detection
@@ -56,7 +56,7 @@ ARCHITECTURE = """
         │                                  │
         │                                  ▼
         │                          YOLO Model 2
-        │                          (YOLOv8n + GPU)
+        │                          (yolov11n + GPU)
         │                                  │
         │                                  ▼
         │                         Zone Detection

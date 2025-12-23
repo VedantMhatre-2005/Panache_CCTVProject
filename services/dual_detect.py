@@ -716,7 +716,7 @@ class OptimizedDualVideoCamera:
         Automatically downloads model if not cached locally.
         """
         model_name = 'yolov11n'  # YOLO v11 nano (better accuracy/speed than v8)
-        fallback_model = 'yolov8n'  # Fallback if v11 download fails
+        fallback_model = 'yolov11n'  # Fallback if v11 download fails
         engine_name = 'yolov11n.engine'
         engine_dir = self.tensorrt_dir
         engine_path = Path(engine_dir) / engine_name
@@ -730,7 +730,7 @@ class OptimizedDualVideoCamera:
             model_to_use = f'{model_name}.pt'
         except Exception as e:
             print(f"⚠ YOLOv11n download/load failed: {e}")
-            print(f"   Falling back to YOLOv8n (already cached)...")
+            print(f"   Falling back to yolov11n (already cached)...")
             model_to_use = f'{fallback_model}.pt'
         
         # Check if TensorRT conversion is enabled and GPU is available

@@ -21,7 +21,7 @@ def check_imports():
     packages = {
         'flask': 'Flask web framework',
         'cv2': 'OpenCV (opencv-python)',
-        'ultralytics': 'YOLOv8 (ultralytics)',
+        'ultralytics': 'yolov11 (ultralytics)',
         'numpy': 'NumPy',
         'shapely': 'Shapely for zone detection'
     }
@@ -54,8 +54,8 @@ def check_files():
          'Dual stream CSS'),
         (os.path.join(base_path, 'DUAL_CAMERA_OPTIMIZATION.md'), 
          'Optimization documentation'),
-        (os.path.join(base_path, 'yolov8n.pt'), 
-         'YOLOv8 nano model'),
+        (os.path.join(base_path, 'yolov11n.pt'), 
+         'yolov11 nano model'),
     ]
     
     all_good = True
@@ -96,7 +96,7 @@ def check_gpu():
             return False
     except ImportError:
         print("⚠ PyTorch not installed - cannot check GPU")
-        print("  YOLOv8 will attempt to use GPU if available")
+        print("  yolov11 will attempt to use GPU if available")
         return False
 
 def estimate_performance():
@@ -158,7 +158,7 @@ def main():
         print("\nCommon fixes:")
         print("  • Install missing packages: pip install -r requirements.txt")
         print("  • Update FFmpeg path in services/dual_detect.py")
-        print("  • Ensure YOLOv8 model is downloaded (will auto-download on first run)")
+        print("  • Ensure yolov11 model is downloaded (will auto-download on first run)")
     
     print("\n" + "=" * 60)
 

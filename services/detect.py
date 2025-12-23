@@ -38,7 +38,7 @@ class VideoCamera:
     Manages video capture, object detection, and streaming for a single camera.
 
     This class handles connecting to an RTSP stream (either directly with OpenCV or via FFmpeg
-    subprocess), performing object detection using a YOLOv8 model, identifying vehicles
+    subprocess), performing object detection using a yolov11 model, identifying vehicles
     within predefined zones, and generating a live annotated video feed. It also manages
     reconnection logic and saves detection statistics.
     """
@@ -72,7 +72,7 @@ class VideoCamera:
         else:
             self.is_connected = True
 
-        self.model = YOLO('yolov8n.pt')
+        self.model = YOLO('yolov11n.pt')
         self.model.fuse()  # Fuse model layers for speed
         self.device = DEVICE
         self.device_name = DEVICE_NAME
@@ -87,6 +87,13 @@ class VideoCamera:
             7: 'truck',
         }
         self.lock = threading.Lock()
+        
+        # Tracking state
+        self.counted_track_ids = set()  # Set of all unique track IDs counted globally
+        self.zone_counted_track_ids = {}  # Map of zone_idx -> set of track IDs counted in that zone
+        self.total_vehicles_cumulative = 0
+        self.vehicle_type_totals = {}
+        self.zone_vehicle_totals = {}  # Map of zone_idx -> {class_name: count}
 
     def _initialize_capture(self):
         """
@@ -227,14 +234,80 @@ class VideoCamera:
 
             try:
                 desired_class_ids = list(self.vehicle_class_ids.keys())
-                results = self.model.predict(source=frame, conf=0.5, verbose=False, classes=desired_class_ids, device=self.device, half=CUDA_AVAILABLE, imgsz=256, max_det=20)
+                # Use tracking instead of simple prediction for accurate counting
+                results = self.model.track(source=frame, persist=True, conf=0.5, verbose=False, classes=desired_class_ids, device=self.device, half=CUDA_AVAILABLE, imgsz=256, tracker="bytetrack.yaml")
 
-                total_vehicles = 0
-                vehicle_type_counts = {}
-                zone_vehicle_counts = [{} for _ in range(len(polygons_only))]
+                # Track vehicles in current frame for real-time display
+                current_frame_vehicles = [{} for _ in range(len(polygons_only))]
+                
+                # Initialize zone totals if needed
+                for i in range(len(polygons_only)):
+                    if i not in self.zone_vehicle_totals:
+                        self.zone_vehicle_totals[i] = {}
+                    if i not in self.zone_counted_track_ids:
+                        self.zone_counted_track_ids[i] = set()
 
                 detections_in_zones = []
 
+                if results and results[0].boxes is not None and results[0].boxes.id is not None:
+                    boxes = results[0].boxes
+                    for i, box in enumerate(boxes.xyxy):
+                        x1, y1, x2, y2 = box.tolist()
+                        cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+
+                        cls_id = int(boxes.cls[i])
+                        conf = float(boxes.conf[i])
+                        
+                        # Get track ID if available
+                        track_id = int(boxes.id[i]) if boxes.id is not None else None
+                        
+                        class_name = self.model.names[cls_id]
+
+                        zone_idx = check_point_in_zones((cx, cy), polygons_only)
+
+                        if cls_id in self.vehicle_class_ids and zone_idx != -1:
+                            vehicle_type = self.vehicle_class_ids[cls_id]
+                            
+                            # Count in current frame (for real-time display)
+                            if zone_idx < len(current_frame_vehicles):
+                                current_frame_vehicles[zone_idx][vehicle_type] = \
+                                    current_frame_vehicles[zone_idx].get(vehicle_type, 0) + 1
+                            
+                            # Count cumulative vehicles (unique only) using track ID
+                            if track_id is not None:
+                                # Global unique count
+                                if track_id not in self.counted_track_ids:
+                                    self.counted_track_ids.add(track_id)
+                                    self.total_vehicles_cumulative += 1
+                                    self.vehicle_type_totals[vehicle_type] = \
+                                        self.vehicle_type_totals.get(vehicle_type, 0) + 1
+                                
+                                # Zone-specific unique count
+                                if track_id not in self.zone_counted_track_ids[zone_idx]:
+                                    self.zone_counted_track_ids[zone_idx].add(track_id)
+                                    self.zone_vehicle_totals[zone_idx][vehicle_type] = \
+                                        self.zone_vehicle_totals[zone_idx].get(vehicle_type, 0) + 1
+
+                            detections_in_zones.append({
+                                'box': [x1, y1, x2, y2],
+                                'class_name': class_name,
+                                'confidence': conf,
+                                'track_id': track_id
+                            })
+
+                stats_data = {
+                    "current_frame_vehicles": current_frame_vehicles,  # Real-time vehicles
+                    "total_vehicles": self.total_vehicles_cumulative,  # Cumulative unique vehicles
+                    "vehicle_type_counts": self.vehicle_type_totals,  # Cumulative by type
+                    "zone_vehicle_counts": [self.zone_vehicle_totals.get(i, {}) for i in range(len(polygons_only))]
+                }
+
+                with open(self.stats_file, 'w') as f:
+                    json.dump(stats_data, f)
+
+                annotated_frame = frame.copy()
+
+                # Draw bounding boxes for vehicles in zones
                 if results and results[0].boxes is not None:
                     for i, box in enumerate(results[0].boxes.xyxy):
                         x1, y1, x2, y2 = box.tolist()
@@ -246,51 +319,29 @@ class VideoCamera:
 
                         zone_idx = check_point_in_zones((cx, cy), polygons_only)
 
+                        # Only draw boxes for vehicles in zones
                         if cls_id in self.vehicle_class_ids and zone_idx != -1:
-                            total_vehicles += 1
-                            vehicle_type_counts[class_name] = vehicle_type_counts.get(class_name, 0) + 1
+                            x1, y1, x2, y2 = int(x1), int(y1), int(x2), int(y2)
+                            cv2.rectangle(annotated_frame, (x1, y1), (x2, y2), (255, 255, 255), 2)
 
-                            if zone_idx < len(zone_vehicle_counts):
-                                zone_vehicle_counts[zone_idx][class_name] = zone_vehicle_counts[zone_idx].get(class_name, 0) + 1
+                            label = f'{class_name} {conf:.2f}'
+                            # Add track ID to label if available
+                            if results[0].boxes.id is not None:
+                                track_id = int(results[0].boxes.id[i])
+                                label += f' ID:{track_id}'
+                                
+                            font = cv2.FONT_HERSHEY_SIMPLEX
+                            font_scale = 0.6
+                            font_thickness = 1
+                            text_size = cv2.getTextSize(label, font, font_scale, font_thickness)[0]
+                            text_x = x1
+                            text_y = y1 - 10 if y1 - 10 > text_size[1] else y1 + text_size[1] + 10
 
-                            detections_in_zones.append({
-                                'box': [x1, y1, x2, y2],
-                                'class_name': class_name,
-                                'confidence': conf
-                            })
+                            cv2.rectangle(annotated_frame, (text_x, text_y - text_size[1] - 2),
+                                            (text_x + text_size[0] + 2, text_y + 2), (255, 255, 255), -1)
 
-                stats_data = {
-                    "total_vehicles": total_vehicles,
-                    "vehicle_type_counts": vehicle_type_counts,
-                    "zone_vehicle_counts": zone_vehicle_counts
-                }
-
-                with open(self.stats_file, 'w') as f:
-                    json.dump(stats_data, f)
-
-                annotated_frame = frame.copy()
-
-                for det in detections_in_zones:
-                    x1, y1, x2, y2 = [int(coord) for coord in det['box']]
-                    class_name = det['class_name']
-                    confidence = det['confidence']
-
-                    cv2.rectangle(annotated_frame, (x1, y1), (x2, y2), (255, 255, 255), 2)
-
-                    label = f'{class_name} {confidence:.2f}'
-
-                    font = cv2.FONT_HERSHEY_SIMPLEX
-                    font_scale = 0.6
-                    font_thickness = 1
-                    text_size = cv2.getTextSize(label, font, font_scale, font_thickness)[0]
-                    text_x = x1
-                    text_y = y1 - 10 if y1 - 10 > text_size[1] else y1 + text_size[1] + 10
-
-                    cv2.rectangle(annotated_frame, (text_x, text_y - text_size[1] - 2),
-                                    (text_x + text_size[0] + 2, text_y + 2), (255, 255, 255), -1)
-
-                    cv2.putText(annotated_frame, label, (text_x, text_y),
-                                    font, font_scale, (0, 0, 0), font_thickness, cv2.LINE_AA)
+                            cv2.putText(annotated_frame, label, (text_x, text_y),
+                                            font, font_scale, (0, 0, 0), font_thickness, cv2.LINE_AA)
 
                 overlay = annotated_frame.copy()
                 alpha = 0.2

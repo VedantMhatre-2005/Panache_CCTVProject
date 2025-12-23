@@ -82,11 +82,11 @@ def check_ultralytics():
         
         # Check if model exists
         import os
-        if os.path.exists('yolov8n.pt'):
-            size = os.path.getsize('yolov8n.pt') / (1024**2)
-            print(f"✓ YOLOv8n Model: Found ({size:.1f} MB)")
+        if os.path.exists('yolov11n.pt'):
+            size = os.path.getsize('yolov11n.pt') / (1024**2)
+            print(f"✓ yolov11n Model: Found ({size:.1f} MB)")
         else:
-            print("⚠ YOLOv8n Model: Not found (will auto-download on first run)")
+            print("⚠ yolov11n Model: Not found (will auto-download on first run)")
         
         print("\n✓ YOLO is ready to use")
         
